@@ -29,6 +29,12 @@ import { GrTransaction } from "react-icons/gr";
  */
 
 export const DashboardMenu = [
+  // Grouped so an admin can find a screen by what they are trying to DO. Money and
+  // reporting lead, because those are the day-to-day questions; configuration and
+  // system screens sit at the bottom, where they are looked up rather than browsed.
+  //
+  // A `grouptitle` item is a heading, not a link. NavbarVertical hides any heading
+  // whose items are all denied to a sub-admin, so these never appear empty.
   {
     id: uuid(),
     title: "Pair Ever",
@@ -44,152 +50,37 @@ export const DashboardMenu = [
   },
   {
     id: uuid(),
+    title: "Money & Reports",
+    grouptitle: true,
+  },
+
+  {
+    id: uuid(),
     title: "App Reports",
     icon: "pie-chart",
     link: "/app-reports",
     accessKey: "reports",
   },
-
   {
-    id: uuid(),
-    title: "User Management",
-    icon: "briefcase",
-    link: "/user-management",
-    accessKey: "userManagement",
-  },
- {
-    id: uuid(),
-    title: "Multi-App Users",
-    icon: "users",
-    link: "/user-management/multi-app-users",
-    accessKey: "userManagement",
-    // Only listed for these apps. The page reports users who appear in more than
-    // one app, which is a PairEver-side view; it is the same list whichever app
-    // you are in, so it is hidden everywhere else.
-    apps: ["0"],
-  },
-  {
-    id: uuid(),
-    title: "Staff Management",
-    icon: "briefcase",
-    link: "/staff-management",
-    accessKey: "staffManagement",
-  },
-    {
     id: uuid(),
     title: "Deposit History",
-    icon: "briefcase",
+    icon: "dollar-sign",
     link: "/deposit-history",
     accessKey: "depositHistory",
-  },
-    {
-    id: uuid(),
-    title: "Online Staff",
-    icon: "users",
-    link: "/online-staff",
-    accessKey: "staffManagement",
-  },
-  {
-    id: uuid(),
-    title: "Staff Gifts",
-    icon: "gift",
-    link: "/staff-gifts",
-    accessKey: "staffGifts",
-  },
-  {
-    id: uuid(),
-    title: "Call Gifts",
-    icon: "heart",
-    link: "/call-gifts",
-    accessKey: "callGifts",
-  },
-  {
-    id: uuid(),
-    title: "Shift Reward Rules",
-    icon: "clock",
-    link: "/shift-reward-management",
-    accessKey: "shiftRewards",
-  },
-  {
-    id: uuid(),
-    title: "Task Campaigns & Rewards",
-    icon: "check-square",
-    link: "/task-campaign-management",
-    accessKey: "taskCampaigns",
-  },
-  {
-    id: uuid(),
-    title: "Leaderboard",
-    icon: "award",
-    link: "/leaderboard",
-    accessKey: "leaderboard",
-  },
-  {
-    id: uuid(),
-    title: "Blocked Staff",
-    icon: "slash",
-    link: "/blocked-staff",
-    accessKey: "staffManagement",
-  },
-  {
-    id: uuid(),
-    title: "Night Call Bonus",
-    icon: "moon",
-    link: "/night-call-bonus",
-    accessKey: "nightCallBonus",
-    // One global configuration for every app, so it is listed once — under
-    // PairEver — rather than appearing seven times as if it were per-app.
-    apps: ["0"],
-  },
-  {
-    id: uuid(),
-    title: "Language Order",
-    icon: "globe",
-    link: "/language-order",
-    accessKey: "languageOrder",
-    // Configures EVERY app from one screen, so it is listed once — in PairEver —
-    // like Multi-App Users, rather than repeating per app.
-    apps: ["0"],
-  },
-
-
-  {
-    id: uuid(),
-    title: "Sub-Admin Management",
-    icon: "user-check",
-    link: "/sub-admin-management",
-    accessKey: "subAdminManagement",
-  },
-
-
-  {
-    id: uuid(),
-    title: "Referral Histories",
-    icon: "share-2",
-    link: "/referral-histories",
-    accessKey: "referralHistories",
   },
   {
     id: uuid(),
     title: "Withdraw Management",
-    icon: "briefcase",
+    icon: "upload",
     link: "/withdraw-management",
     accessKey: "withdrawManagement",
   },
-
   {
     id: uuid(),
     title: "Payments Structure",
-    icon: "briefcase",
+    icon: "layout",
     link: "/payments-structure",
     accessKey: "paymentsStructure",
-  },
-  {
-    id: uuid(),
-    title: "Razorpay Gateway",
-    icon: "credit-card",
-    link: "/payment-gateway-management",
-    accessKey: "paymentGateway",
   },
   {
     id: uuid(),
@@ -200,59 +91,15 @@ export const DashboardMenu = [
   },
   {
     id: uuid(),
-    title: "Ad Banner",
-    icon: "image",
-    link: "/ad-banner",
-    accessKey: "adBanner",
+    title: "Razorpay Gateway",
+    icon: "credit-card",
+    link: "/payment-gateway-management",
+    accessKey: "paymentGateway",
   },
   {
     id: uuid(),
-    title: "App Update",
-    icon: "upload",
-    link: "/app-update",
-    accessKey: "appUpdate",
-  },
-  {
-    id: uuid(),
-    title: "Maintenance Status",
-    icon: "tool",
-    link: "/maintenance-status",
-    accessKey: "maintenanceStatus",
-  },
-  {
-    id: uuid(),
-    title: "Push Notification",
-    icon: "send",
-    link: "/push-notification",
-    accessKey: "pushNotification",
-  },
-  {
-    id: uuid(),
-    title: "Support Tickets",
-    icon: "help-circle",
-    link: "/support",
-    accessKey: "supportTickets",
-  },
-  {
-    id: uuid(),
-    title: "Chat Audit",
-    icon: "message-square",
-    link: "/chat-audit",
-    accessKey: "chatAudit",
-  },
-  {
-    id: uuid(),
-    title: "Staff Reports",
-    icon: "flag",
-    link: "/staff-reports",
-    accessKey: "reports",
-  },
-  {
-    id: uuid(),
-    title: "User Reports",
-    icon: "alert-circle",
-    link: "/user-reports",
-    accessKey: "reports",
+    title: "Activity & History",
+    grouptitle: true,
   },
   {
     id: uuid(),
@@ -270,6 +117,203 @@ export const DashboardMenu = [
   },
   {
     id: uuid(),
+    title: "User Reports",
+    icon: "alert-circle",
+    link: "/user-reports",
+    accessKey: "reports",
+  },
+  {
+    id: uuid(),
+    title: "Staff Reports",
+    icon: "flag",
+    link: "/staff-reports",
+    accessKey: "reports",
+  },
+  {
+    id: uuid(),
+    title: "Referral Histories",
+    icon: "share-2",
+    link: "/referral-histories",
+    accessKey: "referralHistories",
+  },
+  {
+    id: uuid(),
+    title: "Users",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
+    title: "User Management",
+    icon: "briefcase",
+    link: "/user-management",
+    accessKey: "userManagement",
+  },
+    {
+    id: uuid(),
+    title: "User Acquisition Report",
+    icon: "trending-up",
+    link: "/acquisition-report",
+    accessKey: "reportManagement",
+  },
+  {
+    id: uuid(),
+    title: "Multi-App Users",
+    icon: "users",
+    link: "/user-management/multi-app-users",
+    accessKey: "userManagement",
+    // The same cross-app list whichever app you are in, so it is listed once.
+    apps: ["0"],
+  },
+  {
+    id: uuid(),
+    title: "Staff",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
+    title: "Staff Management",
+    icon: "briefcase",
+    link: "/staff-management",
+    accessKey: "staffManagement",
+  },
+  {
+    id: uuid(),
+    title: "Online Staff",
+    icon: "wifi",
+    link: "/online-staff",
+    accessKey: "staffManagement",
+  },
+  {
+    id: uuid(),
+    title: "Blocked Staff",
+    icon: "slash",
+    link: "/blocked-staff",
+    accessKey: "staffManagement",
+  },
+  {
+    id: uuid(),
+    title: "Rewards & Engagement",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
+    title: "Call Gifts",
+    icon: "heart",
+    link: "/call-gifts",
+    accessKey: "callGifts",
+  },
+  // {
+  //   id: uuid(),
+  //   title: "Staff Gifts",
+  //   icon: "gift",
+  //   link: "/staff-gifts",
+  //   accessKey: "staffGifts",
+  // },
+  {
+    id: uuid(),
+    title: "Leaderboard",
+    icon: "award",
+    link: "/leaderboard",
+    accessKey: "leaderboard",
+  },
+  {
+    id: uuid(),
+    title: "Shift Reward Rules",
+    icon: "clock",
+    link: "/shift-reward-management",
+    accessKey: "shiftRewards",
+  },
+  {
+    id: uuid(),
+    title: "Task Campaigns & Rewards",
+    icon: "check-square",
+    link: "/task-campaign-management",
+    accessKey: "taskCampaigns",
+  },
+  {
+    id: uuid(),
+    title: "Night Call Bonus",
+    icon: "moon",
+    link: "/night-call-bonus",
+    accessKey: "nightCallBonus",
+    // One global configuration for every app, so it is listed once.
+    apps: ["0"],
+  },
+  {
+    id: uuid(),
+    title: "Support & Moderation",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
+    title: "Support Tickets",
+    icon: "help-circle",
+    link: "/support",
+    accessKey: "supportTickets",
+  },
+  {
+    id: uuid(),
+    title: "Chat Audit",
+    icon: "message-square",
+    link: "/chat-audit",
+    accessKey: "chatAudit",
+  },
+  {
+    id: uuid(),
+    title: "App Configuration",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
+    title: "Ad Banner",
+    icon: "image",
+    link: "/ad-banner",
+    accessKey: "adBanner",
+  },
+  {
+    id: uuid(),
+    title: "Popups & Notices",
+    icon: "layers",
+    link: "/popups",
+    accessKey: "settingsManagement",
+  },
+  {
+    id: uuid(),
+    title: "Push Notification",
+    icon: "send",
+    link: "/push-notification",
+    accessKey: "pushNotification",
+  },
+  {
+    id: uuid(),
+    title: "Language Order",
+    icon: "globe",
+    link: "/language-order",
+    accessKey: "languageOrder",
+    // Configures every app from one screen, so it is listed once.
+    apps: ["0"],
+  },
+  {
+    id: uuid(),
+    title: "App Update",
+    icon: "upload",
+    link: "/app-update",
+    accessKey: "appUpdate",
+  },
+  {
+    id: uuid(),
+    title: "Maintenance Status",
+    icon: "tool",
+    link: "/maintenance-status",
+    accessKey: "maintenanceStatus",
+  },
+  {
+    id: uuid(),
+    title: "System",
+    grouptitle: true,
+  },
+  {
+    id: uuid(),
     title: "System Settings",
     icon: "settings",
     link: "/system-settings",
@@ -277,10 +321,10 @@ export const DashboardMenu = [
   },
   {
     id: uuid(),
-    title: "Popups Management",
-    icon: "layers",
-    link: "/popups",
-    accessKey: "settingsManagement",
+    title: "Sub-Admin Management",
+    icon: "user-check",
+    link: "/sub-admin-management",
+    accessKey: "subAdminManagement",
   },
   {
     id: uuid(),

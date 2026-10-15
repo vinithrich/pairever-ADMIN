@@ -18,6 +18,7 @@ import Notiflix from "notiflix";
 import SortableHeader from "@/components/SortableHeader";
 import apiHelper from "@/helper/apiHelper";
 import { sortRows } from "@/helper/tableSort";
+import AppBadge from "@/components/AppBadge";
 import {
   GetSingleStaffApi,
   GetStaffWithdrawHistoryApi,
@@ -36,6 +37,11 @@ const StaffDetail = () => {
   // Admin restrictions. Mirrors the four scopes the backend accepts.
   const [blockForm, setBlockForm] = useState({ scope: "all", mode: "permanent", days: 7, reason: "" });
   const [isBlockSaving, setIsBlockSaving] = useState(false);
+  // The reason picklist, loaded from the backend so the team can extend it
+  // without a deploy.
+  const [blockReasons, setBlockReasons] = useState([]);
+  const [isAddingReason, setIsAddingReason] = useState(false);
+  const [newReason, setNewReason] = useState("");
   const [callHistory, setCallHistory] = useState([]);
   const [withdrawHistory, setWithdrawHistory] = useState([]);
   const [callSortConfig, setCallSortConfig] = useState({
@@ -239,6 +245,31 @@ const StaffDetail = () => {
       return `Until ${new Date(b.until).toLocaleString()}`;
     }
     return "Not blocked";
+  };
+
+  const loadBlockReasons = useCallback(async () => {
+    const resp = await apiHelper.getRequest("staff-block-reasons");
+    if (resp?.status) setBlockReasons(resp.data || []);
+  }, []);
+
+  useEffect(() => {
+    loadBlockReasons();
+  }, [loadBlockReasons]);
+
+  const saveNewReason = async () => {
+    const text = newReason.trim();
+    if (!text) return;
+    const resp = await apiHelper.postRequest("staff-block-reasons", { text });
+    if (resp?.status) {
+      await loadBlockReasons();
+      // Select what was just added — that is why it was typed.
+      setBlockForm((p) => ({ ...p, reason: resp.data?.text || text }));
+      setNewReason("");
+      setIsAddingReason(false);
+      Notiflix.Notify.success("Reason added");
+    } else {
+      Notiflix.Notify.failure(resp?.message || "Could not save the reason");
+    }
   };
 
   const submitBlock = async (mode, scopeOverride) => {
@@ -873,12 +904,51 @@ const StaffDetail = () => {
               />
             </Col>
             <Col xs={12} md={9}>
-              <Form.Label className="fw-semibold small mb-1">Reason (optional, stored with the block)</Form.Label>
-              <Form.Control
-                placeholder="e.g. repeated complaints from users"
-                value={blockForm.reason}
-                onChange={(e) => setBlockForm((p) => ({ ...p, reason: e.target.value }))}
-              />
+              <Form.Label className="fw-semibold small mb-1">
+                Reason (optional, stored with the block)
+              </Form.Label>
+              <div className="d-flex gap-2">
+                <Form.Select
+                  value={blockForm.reason}
+                  onChange={(e) => setBlockForm((p) => ({ ...p, reason: e.target.value }))}
+                >
+                  <option value="">No reason</option>
+                  {blockReasons.map((item) => (
+                    <option key={item.id} value={item.text}>
+                      {item.text}
+                    </option>
+                  ))}
+                </Form.Select>
+                <Button
+                  variant="outline-secondary"
+                  title="Add a new reason"
+                  onClick={() => setIsAddingReason((v) => !v)}
+                >
+                  {isAddingReason ? "×" : "+"}
+                </Button>
+              </div>
+
+              {isAddingReason && (
+                <div className="d-flex gap-2 mt-2">
+                  <Form.Control
+                    autoFocus
+                    maxLength={120}
+                    placeholder="e.g. face not displaying"
+                    value={newReason}
+                    onChange={(e) => setNewReason(e.target.value)}
+                    // Enter saves, so adding one does not need the mouse.
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveNewReason();
+                      }
+                    }}
+                  />
+                  <Button variant="primary" onClick={saveNewReason} disabled={!newReason.trim()}>
+                    Save
+                  </Button>
+                </div>
+              )}
             </Col>
           </Row>
 
@@ -904,6 +974,19 @@ const StaffDetail = () => {
                         {active ? "Blocked" : "Allowed"}
                       </Badge>
                       <div className="text-muted small mt-1">{blockDetail(item.key)}</div>
+                      {/* The reason is recorded with every block; show it, or it
+                          may as well not have been asked for. */}
+                      {active && blockState[item.key]?.reason && (
+                        <div className="small mt-1">
+                          <span className="text-muted">Reason: </span>
+                          <span className="fst-italic">{blockState[item.key].reason}</span>
+                        </div>
+                      )}
+                      {active && blockState[item.key]?.at && (
+                        <div className="text-muted small">
+                          Set {new Date(blockState[item.key].at).toLocaleString()}
+                        </div>
+                      )}
                     </td>
                     <td className="text-end">
                       {active ? (
@@ -961,6 +1044,7 @@ const StaffDetail = () => {
                     <th><SortableHeader label="Date" sortKey="createdAt" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="Call Type" sortKey="callType" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="Duration (sec)" sortKey="callDuration" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
+                    <th><SortableHeader label="From App" sortKey="appLabel" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="User Name" sortKey="userName" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="User Phone" sortKey="userPhone" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="User Spent" sortKey="userSpentAmount" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
@@ -976,6 +1060,11 @@ const StaffDetail = () => {
                         <Badge bg="info">{call.callType}</Badge>
                       </td>
                       <td>{call.callDuration}</td>
+                      <td>
+                        {/* Blank when the caller was deleted and their memberID
+                            carries no recognisable app prefix. */}
+                        <AppBadge appName={call.appName} label={call.appLabel} />
+                      </td>
                       <td>{call.userName}</td>
                       <td>{call.userPhone}</td>
                       <td className="text-danger">

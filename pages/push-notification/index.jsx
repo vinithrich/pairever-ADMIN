@@ -35,7 +35,8 @@ const audienceTargets = [
   {
     value: "deposit_in_process",
     label: "Deposit in process",
-    description: "Users with a pending or processing deposit.",
+    description:
+      "Users who opened a payment, never completed it, and have never paid. This page sends to all of them — to reach only the ones who abandoned recently, use App Reports → Started, Not Paid.",
   },
 ];
 

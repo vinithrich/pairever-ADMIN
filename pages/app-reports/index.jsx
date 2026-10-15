@@ -8,6 +8,7 @@ import {
   Col,
   Container,
   Form,
+  Modal,
   Row,
   Spinner,
   Table,
@@ -17,6 +18,7 @@ import { PageHeading } from "@/widgets";
 import apiHelper from "@/helper/apiHelper";
 import TablePagination from "@/components/TablePagination";
 import { TrendChart, AppComparisonChart } from "@/components/ReportCharts";
+import AppBadge from "@/components/AppBadge";
 
 const PERIODS = [
   { key: "today", label: "Today" },
@@ -268,12 +270,111 @@ const AppReportsPage = () => {
 
   const m = report?.metrics || {};
 
+  // "Notify users" modal.
+  const [push, setPush] = useState(null); // { audienceFilter, label }
+  const [pushForm, setPushForm] = useState({ title: "", body: "" });
+  // Holds the KEY of the chosen window, not a number — the windows differ per
+  // audience and some are bands rather than "last N". Never defaults to
+  // "anytime": of 51,673 users who have exhausted their free coins only ~220
+  // did so today, and re-sending to the churned rest is how a campaign becomes
+  // spam. openPush resets it to the audience's own first (narrowest) option.
+  const [pushWindow, setPushWindow] = useState("");
+  const [pushReach, setPushReach] = useState(null);
+  const [isSendingPush, setIsSendingPush] = useState(false);
+
+  // Which cards can be notified, and the audience each one sends to. Only cards
+  // whose message would be TRUE for everyone in the audience are listed here:
+  //
+  //  free            — bonus coins run out, never paid. "Top up to keep
+  //                    talking" is true for them; someone still holding coins
+  //                    has no reason to act, and a paying user should not be
+  //                    asked.
+  //  deposit_pending — opened checkout and left without paying. "Finish your
+  //                    payment" is true for them, and they already chose a pack
+  //                    and saw the price, so this is the highest-intent
+  //                    audience on the page.
+  //
+  // Neither audience is period-scoped, so both can be far larger than the
+  // number on the card. The modal sizes the real audience before anything sends.
+  const PUSH_AUDIENCE = {
+    free: "free_coins_exhausted",
+    deposit_pending: "deposit_in_process",
+  };
+
+  // Per-audience modal wording and windows, kept together so a label can never
+  // describe a different window than the one it sends. "Ran out" and "left a
+  // payment unpaid" are different events, and labelling one as the other is how
+  // an admin sends to the wrong people.
+  //
+  // The first option in each list is the default, so it is the narrowest.
+  //
+  // minAgeMinutes is what makes the recovery band work: somebody who opened
+  // checkout two minutes ago is most likely still on the gateway's page, and
+  // telling them to finish a payment they are in the middle of making is worse
+  // than saying nothing. Holding the message back 15 minutes waits until they
+  // have actually walked away.
+  const PUSH_COPY = {
+    free_coins_exhausted: {
+      title: "Notify users who ran out of free coins",
+      note: '"Ran out" is judged by their last call, since that is when the coins were spent.',
+      windows: [
+        { key: "24h", label: "Ran out in the last 24 hours", withinMinutes: 1440 },
+        { key: "3d", label: "Ran out in the last 3 days", withinMinutes: 4320 },
+        { key: "7d", label: "Ran out in the last 7 days", withinMinutes: 10080 },
+        { key: "30d", label: "Ran out in the last 30 days", withinMinutes: 43200 },
+        { key: "all", label: "Everyone who has ever run out" },
+      ],
+    },
+    deposit_in_process: {
+      title: "Notify users who started a deposit but never paid",
+      note: "Judged by when the payment was opened. Anyone who completed a payment inside the window is excluded — they abandoned one attempt and succeeded on another.",
+      windows: [
+        {
+          key: "15-30m",
+          label: "Left unpaid 15–30 minutes ago — recovery window",
+          withinMinutes: 30,
+          minAgeMinutes: 15,
+        },
+        {
+          key: "15m-2h",
+          label: "Left unpaid 15 minutes to 2 hours ago",
+          withinMinutes: 120,
+          minAgeMinutes: 15,
+        },
+        { key: "30m", label: "Left unpaid in the last 30 minutes", withinMinutes: 30 },
+        { key: "1h", label: "Left unpaid in the last hour", withinMinutes: 60 },
+        { key: "24h", label: "Left unpaid in the last 24 hours", withinMinutes: 1440 },
+        { key: "7d", label: "Left unpaid in the last 7 days", withinMinutes: 10080 },
+        { key: "all", label: "Everyone with an unpaid payment who has never paid" },
+      ],
+    },
+  };
+
+  // Falls back rather than reading off null: the modal's children are still
+  // evaluated on the render where `push` is cleared.
+  const pushCopy = PUSH_COPY[push?.audienceFilter] || PUSH_COPY.free_coins_exhausted;
+  const pushWindowOption =
+    pushCopy.windows.find((w) => w.key === pushWindow) || pushCopy.windows[0];
+
+  // Eight fixed columns in the user list, plus two for the segments that add a
+  // pair of their own. Derived rather than written into each colSpan, which is
+  // how the two placeholder rows drift apart from the header.
+  const userColSpan = 8 + (["deposited", "deposit_pending"].includes(segment) ? 2 : 0);
+
   const cards = [
     { label: "Users Joined", value: nf.format(m.joinedUsers || 0), hint: "New sign-ups in this period", segment: "joined" },
     { label: "Verified Users", value: nf.format(m.joinedVerifiedUsers || 0), hint: "Of those, OTP verified", segment: "verified" },
     { label: "Deposit Users", value: nf.format(m.depositUsers || 0), hint: "Unique users who completed a deposit", segment: "deposited" },
     // Deposits is a count of payments, not of people, so it has no user list.
     { label: "Deposits", value: nf.format(m.deposits || 0), hint: `${money(m.depositAmount)} collected`, segment: null },
+    // Opened checkout in this period and walked away without paying. Excludes
+    // anyone who paid by another attempt in the same period.
+    {
+      label: "Started, Not Paid",
+      value: nf.format(m.pendingDepositUsers || 0),
+      hint: `${money(m.pendingDepositAmount)} left unpaid`,
+      segment: "deposit_pending",
+    },
     { label: "Users on Calls", value: nf.format(m.callingUsers || 0), hint: "Made an audio/video call", segment: "calling" },
     { label: "Free-Call Users", value: nf.format(m.freeCallUsers || 0), hint: "Bonus coins only — never deposited", segment: "free" },
   ];
@@ -281,12 +382,76 @@ const AppReportsPage = () => {
   const sm = staffReport?.metrics || {};
   const staffCards = [
     { label: "Staff Registered", value: nf.format(sm.registered || 0), hint: "New staff sign-ups", segment: "registered" },
-    { label: "Verified Staff", value: nf.format(sm.verified || 0), hint: "Of those, OTP verified", segment: "verified" },
+    { label: "Registration Complete", value: nf.format(sm.verified || 0), hint: "Submitted every registration form", segment: "verified" },
     { label: "Pending Approval", value: nf.format(sm.pendingFromPeriod || 0), hint: `${nf.format(sm.pendingApprovalBacklog || 0)} pending in total`, segment: "pending" },
     { label: "Approved", value: nf.format(sm.approvedInPeriod || 0), hint: "Approved in this period", segment: "approved" },
     { label: "Withdrawals Paid", value: nf.format(sm.withdrawCompleted || 0), hint: `${money(sm.withdrawCompletedAmount)} paid out`, segment: "withdraw_completed" },
     { label: "Withdrawals Pending", value: nf.format(sm.withdrawPending || 0), hint: `${money(sm.withdrawPendingAmount)} awaiting approval`, segment: "withdraw_pending" },
   ];
+
+  const openPush = (card) => {
+    const audienceFilter = PUSH_AUDIENCE[card.segment];
+    if (!audienceFilter) return;
+    setPush({ audienceFilter, label: card.label });
+    setPushForm({ title: "", body: "" });
+    // Each audience has its own windows, so reset to that audience's first
+    // (narrowest) one rather than carrying a key over from the other modal.
+    setPushWindow(PUSH_COPY[audienceFilter].windows[0].key);
+  };
+
+  // Re-sized whenever the modal opens or the window changes, so the number on
+  // screen always describes what the Send button would actually do.
+  useEffect(() => {
+    if (!push) return;
+    let cancelled = false;
+    setPushReach(null);
+    const params = new URLSearchParams({
+      audienceFilter: push.audienceFilter,
+      appName,
+    });
+    // Omitted rather than sent as 0, so the request says only what it means.
+    if (pushWindowOption.withinMinutes) {
+      params.set("withinMinutes", String(pushWindowOption.withinMinutes));
+    }
+    if (pushWindowOption.minAgeMinutes) {
+      params.set("minAgeMinutes", String(pushWindowOption.minAgeMinutes));
+    }
+    apiHelper
+      .getAdminRequest(`push/audience-reach?${params.toString()}`)
+      .then((resp) => {
+        if (!cancelled && resp?.success) setPushReach(resp.data);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [push, pushWindowOption.key, appName]);
+
+  const sendPush = async () => {
+    if (!pushForm.title.trim() || !pushForm.body.trim()) {
+      Notiflix.Notify.warning("A title and message are required");
+      return;
+    }
+    setIsSendingPush(true);
+    try {
+      const resp = await apiHelper.postAdminRequest("push/send", {
+        title: pushForm.title.trim(),
+        body: pushForm.body.trim(),
+        roleTarget: "user",
+        userFilter: push.audienceFilter,
+        // Must be the same two values the reach lookup used, or the admin
+        // approves one number and sends to another.
+        withinMinutes: pushWindowOption.withinMinutes || 0,
+        minAgeMinutes: pushWindowOption.minAgeMinutes || 0,
+      });
+      if (resp?.success) {
+        Notiflix.Notify.success("Notification queued");
+        setPush(null);
+      } else {
+        Notiflix.Notify.failure(resp?.message || "Could not queue the notification");
+      }
+    } finally {
+      setIsSendingPush(false);
+    }
+  };
 
   const COLUMNS = [
     ["Application", (row) => row.app.name, "text-start"],
@@ -295,6 +460,8 @@ const AppReportsPage = () => {
     ["Deposit Users", (row) => nf.format(row.metrics.depositUsers)],
     ["Deposits", (row) => nf.format(row.metrics.deposits)],
     ["Amount", (row) => money(row.metrics.depositAmount)],
+    ["Not Paid", (row) => nf.format(row.metrics.pendingDepositUsers || 0)],
+    ["Unpaid Amt", (row) => money(row.metrics.pendingDepositAmount)],
     ["On Calls", (row) => nf.format(row.metrics.callingUsers)],
     ["Free Call", (row) => nf.format(row.metrics.freeCallUsers)],
     ["Total Users", (row) => nf.format(row.metrics.totalUsers)],
@@ -409,8 +576,10 @@ const AppReportsPage = () => {
       <Row className="g-3 mb-4">
         {cards.map((card) => {
           const active = card.segment && card.segment === segment;
+          // Seven cards now, and the unpaid hint carries a full rupee amount —
+          // four per row rather than six keeps it on one line.
           return (
-            <Col key={card.label} xs={6} md={4} xl={2}>
+            <Col key={card.label} xs={6} md={4} xl={3}>
               <Card
                 className={`border-0 shadow-sm h-100 ${active ? "border-primary" : ""}`}
                 style={{
@@ -427,8 +596,24 @@ const AppReportsPage = () => {
                   </div>
                   <div className="text-muted small">{card.hint}</div>
                   {card.segment && (
-                    <div className="small text-primary mt-1">
-                      {active ? "Showing below" : "View users"}
+                    <div className="d-flex align-items-center gap-3 mt-1">
+                      <span className="small text-primary">
+                        {active ? "Showing below" : "View users"}
+                      </span>
+                      {PUSH_AUDIENCE[card.segment] && (
+                        <span
+                          className="small text-warning"
+                          role="button"
+                          onClick={(e) => {
+                            // The card itself switches the list; this must not
+                            // do both at once.
+                            e.stopPropagation();
+                            openPush(card);
+                          }}
+                        >
+                          Notify users
+                        </span>
+                      )}
                     </div>
                   )}
                 </Card.Body>
@@ -585,6 +770,27 @@ const AppReportsPage = () => {
 
             <div className="d-flex align-items-end gap-2 flex-wrap">
               <div>
+                {/* The same selector as the top of the page, bound to the same
+                    state. Repeated here because this is where the question
+                    "which app is this user from" actually gets asked, and
+                    scrolling back up to change it loses your place in the list. */}
+                <Form.Label className="small mb-1">App</Form.Label>
+                <Form.Select
+                  size="sm"
+                  value={appName}
+                  onChange={(e) => {
+                    setAppName(e.target.value);
+                    setUserPage(1);
+                  }}
+                  style={{ minWidth: 150 }}
+                >
+                  <option value="all">All Applications</option>
+                  {apps.map((app) => (
+                    <option key={app.id} value={app.id}>{app.name}</option>
+                  ))}
+                </Form.Select>
+              </div>
+              <div>
                 <Form.Label className="small mb-1">Search</Form.Label>
                 <Form.Control
                   size="sm"
@@ -622,24 +828,27 @@ const AppReportsPage = () => {
               <th>#</th>
               <th>Name</th>
               <th>Phone</th>
+              <th>App</th>
               <th>Member ID</th>
               <th>Verified</th>
               <th className="text-end">Coin Balance</th>
               {segment === "deposited" && <th className="text-end">Deposits</th>}
               {segment === "deposited" && <th className="text-end">Amount</th>}
+              {segment === "deposit_pending" && <th className="text-end">Left Unpaid</th>}
+              {segment === "deposit_pending" && <th>Last Attempt</th>}
               <th>Joined</th>
             </tr>
           </thead>
           <tbody>
             {isUsersLoading && !userList?.data?.length ? (
               <tr>
-                <td colSpan={segment === "deposited" ? 9 : 7} className="text-center py-4 text-muted">
+                <td colSpan={userColSpan} className="text-center py-4 text-muted">
                   Loading users...
                 </td>
               </tr>
             ) : !userList?.data?.length ? (
               <tr>
-                <td colSpan={segment === "deposited" ? 9 : 7} className="text-center py-4 text-muted">
+                <td colSpan={userColSpan} className="text-center py-4 text-muted">
                   No users found for this selection.
                 </td>
               </tr>
@@ -651,6 +860,9 @@ const AppReportsPage = () => {
                   </td>
                   <td className="fw-semibold">{user.name || "-"}</td>
                   <td>{user.phone || "-"}</td>
+                  <td>
+                    <AppBadge appName={user.appName} label={user.appLabel} muted="-" />
+                  </td>
                   <td className="text-muted small">{user.memberID || "-"}</td>
                   <td>
                     <Badge bg={user.isVerified ? "success" : "secondary"}>
@@ -663,6 +875,31 @@ const AppReportsPage = () => {
                   )}
                   {segment === "deposited" && (
                     <td className="text-end">{money(user.depositAmountInPeriod)}</td>
+                  )}
+                  {segment === "deposit_pending" && (
+                    <td className="text-end">
+                      <span className="fw-semibold text-warning">
+                        {money(user.pendingAmountInPeriod)}
+                      </span>
+                      {user.pendingAttemptsInPeriod > 1 && (
+                        <div className="text-muted small">
+                          {user.pendingAttemptsInPeriod} attempts
+                        </div>
+                      )}
+                    </td>
+                  )}
+                  {segment === "deposit_pending" && (
+                    <td className="small">
+                      {user.lastPendingAt
+                        ? new Date(user.lastPendingAt).toLocaleString("en-GB", {
+                            timeZone: "Asia/Kolkata",
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })
+                        : "-"}
+                    </td>
                   )}
                   <td>
                     {user.createdAt
@@ -742,6 +979,8 @@ const AppReportsPage = () => {
                   <td className="text-end">{nf.format(summary.totals.depositUsers)}</td>
                   <td className="text-end">{nf.format(summary.totals.deposits)}</td>
                   <td className="text-end">{money(summary.totals.depositAmount)}</td>
+                  <td className="text-end">{nf.format(summary.totals.pendingDepositUsers || 0)}</td>
+                  <td className="text-end">{money(summary.totals.pendingDepositAmount)}</td>
                   <td className="text-end">{nf.format(summary.totals.callingUsers)}</td>
                   <td className="text-end">{nf.format(summary.totals.freeCallUsers)}</td>
                   <td className="text-end">{nf.format(summary.totals.totalUsers)}</td>
@@ -847,7 +1086,8 @@ const AppReportsPage = () => {
                 </>
               ) : (
                 <>
-                  <th>Verified</th>
+                  <th>Language</th>
+                  <th>Registration</th>
                   <th>Approval</th>
                   <th className="text-end">Pending Balance</th>
                 </>
@@ -857,9 +1097,9 @@ const AppReportsPage = () => {
           </thead>
           <tbody>
             {isStaffRowsLoading && !staffRows?.data?.length ? (
-              <tr><td colSpan={8} className="text-center py-4 text-muted">Loading...</td></tr>
+              <tr><td colSpan={9} className="text-center py-4 text-muted">Loading...</td></tr>
             ) : !staffRows?.data?.length ? (
-              <tr><td colSpan={8} className="text-center py-4 text-muted">Nothing found for this selection.</td></tr>
+              <tr><td colSpan={9} className="text-center py-4 text-muted">Nothing found for this selection.</td></tr>
             ) : (
               staffRows.data.map((row, index) => (
                 <tr key={row._id}>
@@ -879,9 +1119,12 @@ const AppReportsPage = () => {
                     </>
                   ) : (
                     <>
+                      <td>{row.language || "-"}</td>
                       <td>
-                        <Badge bg={row.isVerified ? "success" : "secondary"}>
-                          {row.isVerified ? "Yes" : "No"}
+                        {/* Every registration form submitted — a different
+                            question from "phone confirmed by OTP". */}
+                        <Badge bg={row.registrationComplete ? "success" : "secondary"}>
+                          {row.registrationComplete ? "Complete" : "Incomplete"}
                         </Badge>
                       </td>
                       <td>
@@ -918,6 +1161,84 @@ const AppReportsPage = () => {
         </>
       )}
 
+
+      {/* ---------------- Notify these users ---------------- */}
+      <Modal show={Boolean(push)} onHide={() => setPush(null)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title className="h5">{pushCopy.title}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <Form.Label className="fw-semibold small mb-1">Who to reach</Form.Label>
+          <Form.Select
+            className="mb-3"
+            value={pushWindowOption.key}
+            onChange={(e) => setPushWindow(e.target.value)}
+          >
+            {pushCopy.windows.map((w) => (
+              <option key={w.key} value={w.key}>{w.label}</option>
+            ))}
+          </Form.Select>
+
+          {pushReach ? (
+            <div className="alert alert-secondary py-2 small mb-3">
+              <strong>{nf.format(pushReach.matchingUsers)}</strong> users match. Of
+              those, <strong>{nf.format(pushReach.reachableDevices)}</strong> can
+              actually receive a notification.
+              <div className="text-muted mt-1">
+                The rest have notifications switched off or never granted
+                permission. {pushCopy.note} This is independent of the period
+                selected above.
+                {pushWindowOption.minAgeMinutes > 0 && (
+                  <div className="mt-1">
+                    Anyone from the last {pushWindowOption.minAgeMinutes} minutes
+                    is held back — they may still be on the payment page.
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="text-muted small mb-3">
+              <Spinner animation="border" size="sm" className="me-2" />
+              Working out how many people this reaches...
+            </div>
+          )}
+
+          <Form.Label className="fw-semibold small mb-1">Title</Form.Label>
+          <Form.Control
+            className="mb-3"
+            maxLength={65}
+            placeholder="Short — this is the headline on the lock screen"
+            value={pushForm.title}
+            onChange={(e) => setPushForm((f) => ({ ...f, title: e.target.value }))}
+          />
+
+          <Form.Label className="fw-semibold small mb-1">Message</Form.Label>
+          <Form.Control
+            as="textarea"
+            rows={3}
+            maxLength={200}
+            placeholder="What do you want them to do?"
+            value={pushForm.body}
+            onChange={(e) => setPushForm((f) => ({ ...f, body: e.target.value }))}
+          />
+          <div className="text-muted small mt-1">
+            {pushForm.body.length}/200 characters. Android trims long messages on
+            the lock screen.
+          </div>
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setPush(null)} disabled={isSendingPush}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={sendPush}
+            disabled={isSendingPush || !pushForm.title.trim() || !pushForm.body.trim()}
+          >
+            {isSendingPush ? "Sending..." : "Send notification"}
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </Container>
   );
 };

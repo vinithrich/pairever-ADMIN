@@ -43,7 +43,7 @@ const endRequest = () => {
 };
 
 export const authUrl = (() => {
-  // return "http://103.181.21.210:9500/api/v1/admin/auth";
+  // return "http://192.168.1.77:5000/api/v1/admin/auth";
   return "http://localhost:5000/api/v1/admin/auth";                                                                                  
   // return "https://api.pair-ever.com/api/v1/admin/auth"
 
@@ -85,6 +85,13 @@ export const postRequest = async (
     isCancel,
     isFormData
   );
+};
+
+// GET against /admin/<endpoint> rather than /admin/auth/<endpoint>. The push
+// routes live outside the auth namespace, so they are unreachable through
+// getRequest.
+export const getAdminRequest = async (endpoint, isCancel = false) => {
+  return makeRequest(`${adminUrl}/${endpoint}`, "GET", undefined, isCancel);
 };
 
 export const postAdminRequest = async (
@@ -333,6 +340,7 @@ export default {
   getRequest,
   putRequest,
   postRequest,
+  getAdminRequest,
   postAdminRequest,
   deleteRequest,
   getAuthHeaders,

@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { Alert, Button, Card, Col, Container, Form, Row } from "react-bootstrap";
 import Notiflix from "notiflix";
 import { PageHeading } from "@/widgets";
+import AudienceToggle from "@/components/AudienceToggle";
 import {
   GetAppVersionApi,
   UpdateAppVersionApi,
@@ -57,12 +58,16 @@ const AppUpdatePage = () => {
   const [forceUpdate, setForceUpdate] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Which app these settings are for. The user and staff builds version
+  // independently, so each keeps its own row.
+  const [audience, setAudience] = useState("user");
+  const [isAudienceSpecific, setIsAudienceSpecific] = useState(true);
 
   const fetchVersion = useCallback(async () => {
     setIsLoading(true);
 
     await dispatch(
-      GetAppVersionApi((resp) => {
+      GetAppVersionApi(audience, (resp) => {
         if (resp?.status) {
           const nextVersion = getVersionValue(resp?.data);
           const nextApkUrl = getApkUrlValue(resp?.data);
@@ -73,6 +78,7 @@ const AppUpdatePage = () => {
           setVersion(nextVersion);
           setApkUrl(nextApkUrl);
           setForceUpdate(nextForceUpdate);
+          setIsAudienceSpecific(resp?.data?.is_audience_specific !== false);
         } else {
           setCurrentVersion("");
           setCurrentApkUrl("");
@@ -86,7 +92,7 @@ const AppUpdatePage = () => {
         setIsLoading(false);
       })
     );
-  }, [dispatch]);
+  }, [dispatch, audience]);
 
   useEffect(() => {
     fetchVersion();
@@ -108,6 +114,7 @@ const AppUpdatePage = () => {
     await dispatch(
       UpdateAppVersionApi(
         {
+          audience,
           version: trimmedVersion,
           latest_version: trimmedVersion,
           force_update: forceUpdate,
@@ -127,6 +134,8 @@ const AppUpdatePage = () => {
             setVersion(savedVersion);
             setApkUrl(savedApkUrl);
             setForceUpdate(savedForceUpdate);
+            // It now has its own row, whatever it inherited a moment ago.
+            setIsAudienceSpecific(true);
             Notiflix.Notify.success(
               resp?.message || "App version updated successfully"
             );
@@ -163,6 +172,14 @@ const AppUpdatePage = () => {
                   purpose.
                 </p>
               </div>
+
+              <AudienceToggle
+                audience={audience}
+                onChange={setAudience}
+                disabled={isLoading || isSubmitting}
+                isAudienceSpecific={isAudienceSpecific}
+                isLoading={isLoading}
+              />
 
               <Alert variant="light" className="border">
                 <div className="small text-muted mb-1">Current version</div>

@@ -49,6 +49,15 @@ const NavbarVertical = (props) => {
     };
   }, [location.asPath]);
 
+  // A heading is only worth showing when a real item follows it. Applied after the
+  // permission filter and after search, so a sub-admin never sees a group header
+  // with nothing beneath it.
+  const dropEmptyGroups = (item, index, list) => {
+    if (!item.grouptitle) return true;
+    const next = list[index + 1];
+    return Boolean(next) && !next.grouptitle;
+  };
+
   const filterMenuByAccess = (items = []) =>
     items
       .map((item) => {
@@ -65,6 +74,10 @@ const NavbarVertical = (props) => {
           };
         }
 
+        // A heading has no accessKey, so canAccessKey would always pass it;
+        // dropEmptyGroups below decides whether it earned its place.
+        if (item.grouptitle) return item;
+
         // An item may also be limited to certain apps; one with no `apps` list
         // shows everywhere, so existing entries are unaffected.
         if (Array.isArray(item.apps) && !item.apps.includes(selectedApp)) {
@@ -73,7 +86,8 @@ const NavbarVertical = (props) => {
 
         return canAccessKey(user, item.accessKey) ? item : null;
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .filter(dropEmptyGroups);
 
   const accessibleMenu = filterMenuByAccess(DashboardMenu).map((item) => {
     if (item.title === "Pair Ever") {
@@ -104,11 +118,7 @@ const NavbarVertical = (props) => {
       })
       .filter(Boolean)
       // Drop a heading that ended up with nothing beneath it.
-      .filter((item, index, list) => {
-        if (!item.grouptitle) return true;
-        const next = list[index + 1];
-        return Boolean(next) && !next.grouptitle;
-      });
+      .filter(dropEmptyGroups);
 
   const allowedMenu = searchTerm ? filterMenuBySearch(accessibleMenu) : accessibleMenu;
 

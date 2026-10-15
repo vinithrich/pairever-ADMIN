@@ -20,6 +20,7 @@ import * as XLSX from "xlsx";
 
 import Notiflix from "notiflix";
 import {  GetWithdrawhistoryApi, } from "@/helper/Redux/ReduxThunk/Homepage";
+import apiHelper from "@/helper/apiHelper";
 
 const formatCurrency = (amount) => {
   const numericAmount = Number(amount || 0);
@@ -92,6 +93,9 @@ const ManageInvoice = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [reportType, setReportType] = useState("");
+  // Withdrawals belong to staff, so this filters on the STAFF's language.
+  const [languageFilter, setLanguageFilter] = useState("");
+  const [languageOptions, setLanguageOptions] = useState([]);
   const [dateFilter, setDateFilter] = useState("");
   const [monthFilter, setMonthFilter] = useState("");
   const [fromDateFilter, setFromDateFilter] = useState("");
@@ -109,6 +113,14 @@ const ManageInvoice = () => {
   const handleGoBack = () => router.back();
 
 
+  // Same source the Staff Management filters use, so the two lists cannot drift.
+  useEffect(() => {
+    apiHelper
+      .getRequest("getStaffFilterOptions")
+      .then((resp) => setLanguageOptions(resp?.status ? resp.data?.languages || [] : []))
+      .catch(() => setLanguageOptions([]));
+  }, []);
+
   const buildWithdrawQuery = useCallback((page, limit) => {
     const queryParams = {
       search: searchQuery,
@@ -122,6 +134,10 @@ const ManageInvoice = () => {
 
     if (reportType) {
       queryParams.reportType = reportType;
+    }
+
+    if (languageFilter) {
+      queryParams.language = languageFilter;
     }
 
     if (reportType === "daily" && dateFilter) {
@@ -145,6 +161,7 @@ const ManageInvoice = () => {
     dateFilter,
     fromDateFilter,
     monthFilter,
+    languageFilter,
     reportType,
     searchQuery,
     statusFilter,
@@ -198,6 +215,7 @@ const ManageInvoice = () => {
   const clearFilters = () => {
     setSearchQuery("");
     setStatusFilter("");
+    setLanguageFilter("");
     setReportType("");
     setDateFilter("");
     setMonthFilter("");
@@ -264,6 +282,7 @@ const ManageInvoice = () => {
           "S.No": index + 1,
           "Member ID": withdraw.memberID || "-",
           Name: withdraw.name || "-",
+          Language: withdraw.language || "-",
           Phone: withdraw.phone || "-",
           "Requested Amount": requestedAmount,
           "TDS (1%)": tds,
@@ -299,6 +318,7 @@ const ManageInvoice = () => {
       memberID: (user) => user.memberID || "",
       name: (user) => user.name || "",
       phone: (user) => user.phone || "",
+      language: (user) => String(user.language || "").toLowerCase(),
       amount: (user) => user.amount ?? 0,
       requestedAmount: (user) => user.requestedAmount ?? user.amount ?? 0,
       withdrawalFee: (user) => user.withdrawalFee ?? 0,
@@ -377,6 +397,19 @@ const ManageInvoice = () => {
                 <option value="0">Status 0</option>
                 <option value="1">Status 1</option>
                 <option value="2">Status 2</option>
+              </Form.Select>
+            </Col>
+
+            <Col xs={12} sm={6} md={3} lg={2}>
+              <Form.Label className="text-white fw-bold">Language</Form.Label>
+              <Form.Select
+                value={languageFilter}
+                onChange={handleFilterChange(setLanguageFilter)}
+              >
+                <option value="">All languages</option>
+                {languageOptions.map((lang) => (
+                  <option key={lang} value={lang}>{lang}</option>
+                ))}
               </Form.Select>
             </Col>
 
@@ -480,6 +513,7 @@ const ManageInvoice = () => {
                   <th><SortableHeader label="memberID" sortKey="memberID" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Name" sortKey="name" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Phone" sortKey="phone" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Language" sortKey="language" sortConfig={sortConfig} onSort={handleSort} /></th>
                   {/* <th>DOB</th> */}
                   <th><SortableHeader label="Requested" sortKey="requestedAmount" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Fee (3%)" sortKey="withdrawalFee" sortConfig={sortConfig} onSort={handleSort} /></th>
@@ -513,6 +547,7 @@ const ManageInvoice = () => {
                         )}
                       </td>
                       <td>{user.phone || "-"}</td>
+                      <td>{user.language || "-"}</td>
                       {/* <td>{user.dob || "-"}</td> */}
                       <td>{formatCurrency(user.requestedAmount ?? user.amount)}</td>
                       <td>{formatFee(user)}</td>
@@ -553,7 +588,7 @@ const ManageInvoice = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="11" className="text-center">
+                    <td colSpan="12" className="text-center">
                       No Users Found
                     </td>
                   </tr>

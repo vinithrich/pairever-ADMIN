@@ -130,6 +130,11 @@ const ManageInvoice = () => {
   const [summary, setSummary] = useState(null);
   const [dayWiseDeposits, setDayWiseDeposits] = useState([]);
   const [monthWiseDeposits, setMonthWiseDeposits] = useState([]);
+  // The two breakdown cards page independently of the deposit list below.
+  const [depositDayPage, setDepositDayPage] = useState(1);
+  const [depositMonthPage, setDepositMonthPage] = useState(1);
+  const [dayBreakdownPages, setDayBreakdownPages] = useState(1);
+  const [monthBreakdownPages, setMonthBreakdownPages] = useState(1);
   const [timeWiseDeposits, setTimeWiseDeposits] = useState([]);
   const [isExporting, setIsExporting] = useState(false);
   const [leadsPerPage] = useState(10);
@@ -147,6 +152,8 @@ const ManageInvoice = () => {
       search: searchQuery,
       page,
       limit,
+      depositDayPage,
+      depositMonthPage,
     };
 
     if (statusFilter) {
@@ -189,6 +196,8 @@ const ManageInvoice = () => {
     return queryParams;
   }, [
     dayFilter,
+    depositDayPage,
+    depositMonthPage,
     endTimeFilter,
     fromDateFilter,
     languageFilter,
@@ -212,6 +221,8 @@ const ManageInvoice = () => {
           setSummary(resp.summary || null);
           setDayWiseDeposits(resp.dayWiseDeposits || []);
           setMonthWiseDeposits(resp.monthWiseDeposits || []);
+          setDayBreakdownPages(resp.dayWisePagination?.totalPages || 1);
+          setMonthBreakdownPages(resp.monthWisePagination?.totalPages || 1);
           setTimeWiseDeposits(resp.timeWiseDeposits || []);
         } else {
           setUserList([]);
@@ -321,6 +332,7 @@ const ManageInvoice = () => {
           Name: deposit.userName || "-",
           Phone: deposit.userPhone || "-",
           "Member ID": deposit.memberID || "-",
+          Language: deposit.language || "-",
           Language: deposit.Language || deposit.language || "-",
           "Deposit Amount": depositAmount,
           "Platform Fee": platformFee,
@@ -350,6 +362,7 @@ const ManageInvoice = () => {
       userName: (user) => user.userName || "",
       userPhone: (user) => user.userPhone || "",
       memberID: (user) => user.memberID || "",
+      language: (user) => String(user.language || "").toLowerCase(),
       totalAmount: (user) => user.totalAmount ?? 0,
       paymentStatus: (user) => getDepositStatus(user.paymentStatus),
       createdAt: (user) => user.createdAt || "",
@@ -393,7 +406,7 @@ const ManageInvoice = () => {
     ].filter(([, value]) => value !== undefined && value !== null);
   }, [summary]);
 
-  const renderDepositBreakdown = (title, items, primaryKey) => {
+  const renderDepositBreakdown = (title, items, primaryKey, paging) => {
     const visibleItems =
       primaryKey === "time"
         ? items?.filter((item) => hasRealBreakdownLabel(item, primaryKey))
@@ -406,7 +419,9 @@ const ManageInvoice = () => {
         <div className="deposit-breakdown h-100 rounded border border-secondary p-3">
           <h5 className="text-white mb-3">{title}</h5>
           <div className="d-flex flex-column gap-2">
-            {visibleItems.slice(0, 6).map((item, index) => {
+            {/* Paged cards already receive one page from the server; only the
+                unpaged "By Time" card is trimmed here. */}
+            {(paging ? visibleItems : visibleItems.slice(0, 6)).map((item, index) => {
               const label = getBreakdownLabel(item, primaryKey, index);
               const amount = item.totalAmount ?? item.amount ?? item.total ?? 0;
               const count = item.count ?? item.deposits ?? item.totalDeposits;
@@ -431,6 +446,13 @@ const ManageInvoice = () => {
               );
             })}
           </div>
+          {paging && (
+            <TablePagination
+              currentPage={paging.page}
+              totalPages={paging.totalPages}
+              onPageChange={paging.onChange}
+            />
+          )}
         </div>
       </Col>
     );
@@ -589,8 +611,16 @@ const ManageInvoice = () => {
       ) : null}
 
       <Row className="mt-3">
-        {renderDepositBreakdown("Deposits By Date", dayWiseDeposits, "day")}
-        {renderDepositBreakdown("Deposits By Month", monthWiseDeposits, "month")}
+        {renderDepositBreakdown("Deposits By Date", dayWiseDeposits, "day", {
+          page: depositDayPage,
+          totalPages: dayBreakdownPages,
+          onChange: setDepositDayPage,
+        })}
+        {renderDepositBreakdown("Deposits By Month", monthWiseDeposits, "month", {
+          page: depositMonthPage,
+          totalPages: monthBreakdownPages,
+          onChange: setDepositMonthPage,
+        })}
         {renderDepositBreakdown("Deposits By Time", timeWiseDeposits, "time")}
       </Row>
 
@@ -605,7 +635,7 @@ const ManageInvoice = () => {
                   <th><SortableHeader label="Phone" sortKey="userPhone" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="memberID" sortKey="memberID" sortConfig={sortConfig} onSort={handleSort} /></th>
                   {/* <th>DOB</th> */}
-                  {/* <th>Language</th> */}
+                  <th><SortableHeader label="Language" sortKey="language" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Coins" sortKey="totalAmount" sortConfig={sortConfig} onSort={handleSort} /></th>
                   {/* <th>Role</th> */}
                   <th><SortableHeader label="Status" sortKey="paymentStatus" sortConfig={sortConfig} onSort={handleSort} /></th>
@@ -648,7 +678,7 @@ const ManageInvoice = () => {
                       <td>{user.userPhone || "-"}</td>
                       <td>{user.memberID || "-"}</td>
                       {/* <td>{user.DOB || "-"}</td> */}
-                      {/* <td>{user.Language || "-"}</td> */}
+                      <td>{user.language || "-"}</td>
                       <td>{user.totalAmount ?? 0} {user.currency}</td>
                       {/* <td>{user.role || "-"}</td> */}
                       <td>
@@ -673,7 +703,7 @@ const ManageInvoice = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="8" className="text-center">
+                    <td colSpan="9" className="text-center">
                       No Users Found
                     </td>
                   </tr>

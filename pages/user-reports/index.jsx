@@ -20,6 +20,7 @@ import SortableHeader from "@/components/SortableHeader";
 import useUrlPageState from "@/hooks/useUrlPageState";
 import useResetPageOnChange from "@/hooks/useResetPageOnChange";
 import { GetUserReportListApi } from "@/helper/Redux/ReduxThunk/Homepage";
+import AppBadge from "@/components/AppBadge";
 
 const REPORT_TYPES = [
   { value: "all", label: "All Users" },
@@ -305,6 +306,7 @@ const UserReportsPage = () => {
                   </th>
                   <th>Phone</th>
                   <th>Member ID</th>
+                  <th>App</th>
                   <th>Language</th>
                   <th>
                     <SortableHeader
@@ -350,7 +352,7 @@ const UserReportsPage = () => {
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td colSpan="16" className="text-center py-5">
+                    <td colSpan="17" className="text-center py-5">
                       <Spinner animation="border" size="sm" className="me-2" />
                       Loading user reports...
                     </td>
@@ -370,6 +372,9 @@ const UserReportsPage = () => {
                       </td>
                       <td>{user?.phone || "-"}</td>
                       <td>{user?.memberID || "-"}</td>
+                      <td>
+                        <AppBadge appName={user?.appName} label={user?.appLabel} muted="-" />
+                      </td>
                       <td>{user?.Language || "-"}</td>
                       <td>{formatAmount(user?.coinBalance)}</td>
                       <td>{getBooleanBadge(user?.isLogin)}</td>
@@ -399,7 +404,7 @@ const UserReportsPage = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="16" className="text-center py-5">
+                    <td colSpan="17" className="text-center py-5">
                       No users found
                     </td>
                   </tr>

@@ -22,6 +22,7 @@ import {
 } from "@/helper/pagination";
 import useUrlPageState from "@/hooks/useUrlPageState";
 import useResetPageOnChange from "@/hooks/useResetPageOnChange";
+import AppBadge from "@/components/AppBadge";
 import {
   GetStaffReportByIdApi,
   GetStaffReportListApi,
@@ -387,7 +388,17 @@ const StaffReportsPage = () => {
                   ) : reports.length > 0 ? (
                     reports.map((report) => (
                       <tr key={report?._id}>
-                        <td>{renderPersonSummary(report?.user, "Unknown User", "user")}</td>
+                        <td>
+                          {renderPersonSummary(report?.user, "Unknown User", "user")}
+                          {report?.userAppLabel && (
+                            <div className="mt-1">
+                              <AppBadge
+                                appName={report.userAppName}
+                                label={report.userAppLabel}
+                              />
+                            </div>
+                          )}
+                        </td>
                         <td>{renderPersonSummary(report?.staff, "Unknown Staff", "staff")}</td>
                         <td>{report?.rating ?? "-"}</td>
                         <td className="support-ticket-description">

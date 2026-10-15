@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { Alert, Button, Card, Col, Container, Form, Row } from "react-bootstrap";
 import Notiflix from "notiflix";
 import { PageHeading } from "@/widgets";
+import AudienceToggle from "@/components/AudienceToggle";
 import {
   GetMaintenanceStatusApi,
   UpdateMaintenanceStatusApi,
@@ -42,12 +43,17 @@ const MaintenanceStatusPage = () => {
   const [maintenanceMessage, setMaintenanceMessage] = useState(DEFAULT_MESSAGE);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Pausing the user app and pausing the staff app are separate decisions:
+  // staff can keep working while a user-side problem is fixed, and the other
+  // way round.
+  const [audience, setAudience] = useState("user");
+  const [isAudienceSpecific, setIsAudienceSpecific] = useState(true);
 
   const fetchMaintenanceStatus = useCallback(async () => {
     setIsLoading(true);
 
     await dispatch(
-      GetMaintenanceStatusApi((resp) => {
+      GetMaintenanceStatusApi(audience, (resp) => {
         if (resp?.status) {
           const nextStatus = getMaintenanceStatusValue(resp?.data || resp);
           const nextMessage = getMaintenanceMessageValue(resp?.data || resp);
@@ -56,6 +62,7 @@ const MaintenanceStatusPage = () => {
           setCurrentMessage(nextMessage);
           setMaintenanceStatus(nextStatus);
           setMaintenanceMessage(nextMessage || DEFAULT_MESSAGE);
+          setIsAudienceSpecific(resp?.data?.is_audience_specific !== false);
         } else {
           setCurrentStatus(false);
           setCurrentMessage("");
@@ -69,7 +76,7 @@ const MaintenanceStatusPage = () => {
         setIsLoading(false);
       })
     );
-  }, [dispatch]);
+  }, [dispatch, audience]);
 
   useEffect(() => {
     fetchMaintenanceStatus();
@@ -90,6 +97,7 @@ const MaintenanceStatusPage = () => {
     await dispatch(
       UpdateMaintenanceStatusApi(
         {
+          audience,
           maintenance_status: maintenanceStatus,
           maintenance_message: trimmedMessage,
         },
@@ -106,6 +114,7 @@ const MaintenanceStatusPage = () => {
             setCurrentMessage(savedMessage);
             setMaintenanceStatus(savedStatus);
             setMaintenanceMessage(savedMessage || DEFAULT_MESSAGE);
+            setIsAudienceSpecific(true);
             Notiflix.Notify.success(
               resp?.message || "Maintenance status updated successfully"
             );
@@ -139,9 +148,17 @@ const MaintenanceStatusPage = () => {
                 <h4 className="mb-1">Manage App Maintenance</h4>
                 <p className="text-muted mb-0">
                   Enable or disable app maintenance mode and update the message
-                  shown to app users.
+                  shown in the app.
                 </p>
               </div>
+
+              <AudienceToggle
+                audience={audience}
+                onChange={setAudience}
+                disabled={isLoading || isSubmitting}
+                isAudienceSpecific={isAudienceSpecific}
+                isLoading={isLoading}
+              />
 
               <Alert
                 variant={currentStatus ? "warning" : "success"}

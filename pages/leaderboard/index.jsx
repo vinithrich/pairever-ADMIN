@@ -631,16 +631,17 @@ const LeaderboardPage = () => {
             <tr>
               <th>Rank</th>
               <th>Staff</th>
+              <th>Language</th>
               <th>Call minutes</th>
               <th>Prize</th>
             </tr>
           </thead>
           <tbody>
             {isLoadingStandings ? (
-              <tr><td colSpan="4" className="text-center">Loading standings...</td></tr>
+              <tr><td colSpan="5" className="text-center">Loading standings...</td></tr>
             ) : !standings?.top?.length ? (
               <tr>
-                <td colSpan="4" className="text-center">
+                <td colSpan="5" className="text-center">
                   {prizes.length
                     ? "No calls in this period yet."
                     : "Configure prizes and save to see the standings."}
@@ -660,6 +661,7 @@ const LeaderboardPage = () => {
                       />
                     </div>
                   </td>
+                  <td>{entry.language || "-"}</td>
                   <td>{entry.minutes} min</td>
                   <td>
                     {entry.prize ? (

@@ -124,8 +124,11 @@ const NightCallBonusPage = () => {
       return;
     }
     setForm((prev) => ({ ...prev, isActive: checked }));
-    const ok = await save({ isActive: checked });
-    if (!ok) setForm((prev) => ({ ...prev, isActive: !checked }));
+    // Put the switch back if the save did not take, so it never shows a state
+    // the server does not have.
+    if (!(await save({ isActive: checked }))) {
+      setForm((prev) => ({ ...prev, isActive: !checked }));
+    }
   };
 
   const askReset = () =>

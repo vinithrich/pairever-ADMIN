@@ -1106,11 +1106,15 @@ export const UpdateAdBannerApi =
       }
     };
 
+// audience: "user" | "staff" — the user app and the staff app are separate
+// builds with their own versions, so each has its own saved config.
 export const GetAppVersionApi =
-  (callback = () => { }) =>
+  (audience = "user", callback = () => { }) =>
     async () => {
       try {
-        const response = await apiHelper.getRequest("getAppVersion");
+        const response = await apiHelper.getRequest(
+          `getAppVersion?audience=${encodeURIComponent(audience)}`
+        );
         callback(response);
         return response;
       } catch (e) {
@@ -1139,10 +1143,12 @@ export const UpdateAppVersionApi =
     };
 
 export const GetMaintenanceStatusApi =
-  (callback = () => { }) =>
+  (audience = "user", callback = () => { }) =>
     async () => {
       try {
-        const response = await apiHelper.getRequest("getMaintenanceStatus");
+        const response = await apiHelper.getRequest(
+          `getMaintenanceStatus?audience=${encodeURIComponent(audience)}`
+        );
         callback(response);
         return response;
       } catch (e) {

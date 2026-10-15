@@ -17,6 +17,7 @@ import apiHelper from "@/helper/apiHelper";
 import TablePagination from "@/components/TablePagination";
 import SortableHeader from "@/components/SortableHeader";
 import useUrlListState from "@/hooks/useUrlListState";
+import * as XLSX from "xlsx";
 import { sortRows } from "@/helper/tableSort";
 
 import Notiflix from "notiflix";
@@ -28,6 +29,30 @@ import {
 } from "@/helper/Redux/ReduxThunk/Homepage";
 
 const formatAmount = (value) => (Number(value) || 0).toFixed(2);
+
+/**
+ * Date-range shortcuts for the Joined filter.
+ *
+ * The server reads these dates as IST calendar days, so they are built from the
+ * admin's IST date rather than the browser's UTC one — otherwise "today" is
+ * yesterday for anyone looking before 05:30.
+ */
+const istDate = (offsetDays = 0) => {
+  const now = new Date();
+  const ist = new Date(now.getTime() + (330 + now.getTimezoneOffset()) * 60000);
+  ist.setDate(ist.getDate() + offsetDays);
+  return ist.toISOString().slice(0, 10);
+};
+
+const DATE_PRESETS = [
+  { key: "today", label: "Today", range: () => ({ fromDate: istDate(0), toDate: istDate(0) }) },
+  { key: "yesterday", label: "Yesterday", range: () => ({ fromDate: istDate(-1), toDate: istDate(-1) }) },
+  // Rolling windows, not calendar week/month: "the last 7 days" is the question
+  // being asked of a joining date, and it does not collapse to a single day each
+  // Monday the way a calendar week does.
+  { key: "week", label: "Last 7 days", range: () => ({ fromDate: istDate(-6), toDate: istDate(0) }) },
+  { key: "month", label: "Last 30 days", range: () => ({ fromDate: istDate(-29), toDate: istDate(0) }) },
+];
 
 const nf = new Intl.NumberFormat("en-IN");
 
@@ -69,6 +94,7 @@ const ManageInvoice = () => {
   const [totalStaff, setTotalStaff] = useState(0);
   const [leadsPerPage] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
+  const [isExporting, setIsExporting] = useState(false);
   const [deletingStaffId, setDeletingStaffId] = useState("");
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
@@ -101,6 +127,89 @@ const ManageInvoice = () => {
     }, 400);
     return () => clearTimeout(timer);
   }, [searchQuery, setView]);
+
+  /**
+   * Download every staff matching the CURRENT filters as .xlsx.
+   *
+   * Pages through the list rather than asking for one huge response — the same
+   * approach the withdraw report uses. The export deliberately follows whatever
+   * is filtered on screen, so "what you see is what you get": narrowing to one
+   * language and a date range exports exactly that.
+   */
+  const handleDownloadExcel = async () => {
+    setIsExporting(true);
+    try {
+      const EXPORT_LIMIT = 500;
+      const baseParams = Object.fromEntries(
+        Object.entries(view).filter(([key, value]) =>
+          key !== "page" && value !== "" && value !== "all"
+        )
+      );
+
+      const records = [];
+      let page = 1;
+      let pages = 1;
+
+      do {
+        // eslint-disable-next-line no-await-in-loop
+        const resp = await new Promise((resolve) => {
+          dispatch(
+            GetStaffListApi({ ...baseParams, page, limit: EXPORT_LIMIT }, resolve)
+          );
+        });
+        if (!resp?.status) {
+          throw new Error(resp?.message || "Could not read the staff list");
+        }
+        records.push(...(resp.data || []));
+        pages = Math.max(1, Number(resp.pagination?.totalPages) || 1);
+        page += 1;
+      } while (page <= pages);
+
+      if (!records.length) {
+        Notiflix.Notify.info("No staff match the current filters");
+        return;
+      }
+
+      const approvalLabel = (value) =>
+        value === "1" ? "Approved" : value === "2" ? "Rejected" : "Pending";
+
+      const rows = records.map((staff, index) => ({
+        "S.No": index + 1,
+        "Member ID": staff.memberID || "-",
+        Name: staff.name || "-",
+        Phone: staff.phone || "-",
+        Language: staff.Language || "-",
+        City: staff.city || "-",
+        Approval: approvalLabel(staff.isApproved),
+        Verified: staff.isVerified ? "Yes" : "No",
+        Status: staff.isOnline ? (staff.isBusy ? "Busy" : "Online") : "Offline",
+        "Call Type": staff.callType || "-",
+        "Chat Enabled": staff.isChatEnabled ? "Yes" : "No",
+        // Numbers, not strings, so Excel can sum and sort them.
+        "Staff Earned": Number(staff.staffEarned) || 0,
+        "Pending Balance": Number(staff.pendingBalance) || 0,
+        "Total Earnings": Number(staff.totalEarnings) || 0,
+        DOB: staff.dob || "-",
+        Joined: staff.createdAt ? new Date(staff.createdAt).toLocaleString("en-IN") : "-",
+        "Last Updated": staff.updatedAt ? new Date(staff.updatedAt).toLocaleString("en-IN") : "-",
+        "Last Call": staff.lastCallAt ? new Date(staff.lastCallAt).toLocaleString("en-IN") : "-",
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Staff Report");
+      const stamp =
+        view.fromDate || view.toDate
+          ? `${view.fromDate || "start"}_to_${view.toDate || "today"}`
+          : new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `staff-report-${stamp}.xlsx`);
+      Notiflix.Notify.success(`Exported ${records.length} staff`);
+    } catch (error) {
+      Notiflix.Notify.failure(error?.message || "Failed to export staff");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const GetStaffDetails = useCallback(async () => {
     const queryParams = {
@@ -382,6 +491,9 @@ const ManageInvoice = () => {
       memberID: (user) => user.memberID || "",
       name: (user) => user.name || "",
       phone: (user) => user.phone || "",
+      // Lower-cased so "hindi" and "Hindi" sort together rather than splitting
+      // into two blocks — the same casing inconsistency the filter dropdown has.
+      language: (user) => String(user.Language || "").toLowerCase(),
       dob: (user) => user.dob || "",
       staffEarned: (user) => user.staffEarned ?? 0,
       role: (user) => user.role || "",
@@ -593,19 +705,56 @@ const ManageInvoice = () => {
             </Col>
           </Row>
 
+          <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
+            <span className="text-muted small me-1">Joined:</span>
+            {DATE_PRESETS.map((preset) => {
+              const range = preset.range();
+              const active =
+                view.fromDate === range.fromDate && view.toDate === range.toDate;
+              return (
+                <Button
+                  key={preset.key}
+                  size="sm"
+                  variant={active ? "primary" : "outline-primary"}
+                  onClick={() =>
+                    // Clicking the active preset again clears it, so there is a
+                    // way back to "any date" without reaching for Clear filters.
+                    setView(active ? { fromDate: "", toDate: "", page: 1 } : { ...range, page: 1 })
+                  }
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+            <span className="text-muted small ms-1">
+              or pick your own dates in Joined from / to above
+            </span>
+          </div>
+
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
             <div className="text-muted small">
               {nf.format(totalStaff)} staff match
               {activeFilterCount > 0 && ` · ${activeFilterCount} filter${activeFilterCount > 1 ? "s" : ""} applied`}
             </div>
-            <Button
-              variant="outline-secondary"
-              size="sm"
-              onClick={clearFilters}
-              disabled={activeFilterCount === 0}
-            >
-              Clear filters
-            </Button>
+            <div className="d-flex gap-2">
+              <Button
+                variant="outline-success"
+                size="sm"
+                onClick={handleDownloadExcel}
+                disabled={isExporting || totalStaff === 0}
+                title="Downloads every staff matching the filters above, not just this page"
+              >
+                {isExporting ? "Preparing Excel..." : "Download Excel"}
+              </Button>
+              <Button
+                variant="outline-secondary"
+                size="sm"
+                onClick={clearFilters}
+                disabled={activeFilterCount === 0}
+              >
+                Clear filters
+              </Button>
+            </div>
           </div>
         </Card.Body>
       </Card>
@@ -621,6 +770,7 @@ const ManageInvoice = () => {
                   <th><SortableHeader label="memberID" sortKey="memberID" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Name" sortKey="name" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Phone" sortKey="phone" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Language" sortKey="language" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="DOB" sortKey="dob" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Staff Earned" sortKey="staffEarned" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Role" sortKey="role" sortConfig={sortConfig} onSort={handleSort} /></th>
@@ -652,6 +802,7 @@ const ManageInvoice = () => {
                         )}
                       </td>
                       <td>{user.phone || "-"}</td>
+                      <td>{user.Language || "-"}</td>
                       <td>{user.dob || "-"}</td>
                       <td>{formatAmount(user.staffEarned)}</td>
                       <td>{user.role || "-"}</td>
@@ -727,7 +878,7 @@ const ManageInvoice = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="11" className="text-center">
+                    <td colSpan="12" className="text-center">
                       No Users Found
                     </td>
                   </tr>

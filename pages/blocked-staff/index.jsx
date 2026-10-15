@@ -233,6 +233,11 @@ const BlockedStaffPage = () => {
                         {detail ? (
                           <>
                             <Badge bg="danger">{detail}</Badge>
+                            {staff.blocks?.[key]?.reason && (
+                              <div className="small fst-italic text-muted mt-1">
+                                {staff.blocks[key].reason}
+                              </div>
+                            )}
                             <div>
                               <Button
                                 size="sm"

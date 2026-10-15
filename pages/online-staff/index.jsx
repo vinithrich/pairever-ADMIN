@@ -41,6 +41,8 @@ const OnlineStaffPage = () => {
   // memberID -> { staffEarned, pendingBalance }. Fetched separately because the
   // socket roster is broadcast to users too, so it must not carry staff earnings.
   const [earnings, setEarnings] = useState({});
+  // Re-rendered on a timer so "Online for" counts up without refetching.
+  const [now, setNow] = useState(() => Date.now());
   // Rows with a status change in flight, so a switch cannot be double-clicked.
   const [pendingIds, setPendingIds] = useState([]);
   const [isConnected, setIsConnected] = useState(false);
@@ -182,6 +184,34 @@ const OnlineStaffPage = () => {
   const earnedFor = (user) =>
     earnings[user?.memberID]?.staffEarned ?? user?.staffEarned ?? 0;
 
+  // Ticks once a minute: the column is read in minutes and hours, so a faster
+  // clock would re-render the table for no visible gain.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  const onlineSecondsFor = (user) => {
+    const since = earnings[user?.memberID]?.onlineSince;
+    if (!since) return null;
+    const started = new Date(since).getTime();
+    if (Number.isNaN(started)) return null;
+    return Math.max(0, Math.floor((now - started) / 1000));
+  };
+
+  // Every stint today added up, overlaps merged server-side.
+  const onlineTodayFor = (user) =>
+    earnings[user?.memberID]?.onlineTodaySeconds ?? null;
+
+  const formatOnlineFor = (seconds) => {
+    if (seconds === null) return "-";
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    if (hours) return `${hours}h ${minutes}m`;
+    if (minutes) return `${minutes}m`;
+    return "just now";
+  };
+
   const busyCount = rawStaffList.filter((s) => s.isBusy).length;
 
   const handleSearch = (e) => {
@@ -254,6 +284,8 @@ const OnlineStaffPage = () => {
       phone: (user) => user.phone || "",
       dob: (user) => user.dob || "",
       staffEarned: (user) => earnedFor(user),
+      onlineFor: (user) => onlineSecondsFor(user) ?? -1,
+      onlineToday: (user) => onlineTodayFor(user) ?? -1,
       isBusy: (user) => (user.isBusy ? 1 : 0),
       status: (user) => (user.isOnline ? 1 : 0),
       createdAt: (user) => user.createdAt || "",
@@ -398,6 +430,8 @@ const OnlineStaffPage = () => {
                   <th><SortableHeader label="Name" sortKey="name" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Phone" sortKey="phone" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="DOB" sortKey="dob" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Online For" sortKey="onlineFor" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Today Online Duration" sortKey="onlineToday" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Staff Earned" sortKey="staffEarned" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Busy" sortKey="isBusy" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} /></th>
@@ -427,6 +461,16 @@ const OnlineStaffPage = () => {
                       </td>
                       <td>{user.phone || "-"}</td>
                       <td>{user.dob || "-"}</td>
+                      <td>
+                        {formatOnlineFor(onlineSecondsFor(user))}
+                        {earnings[user?.memberID]?.onlineSince && (
+                          <div className="text-muted small">
+                            since{" "}
+                            {new Date(earnings[user.memberID].onlineSince).toLocaleTimeString()}
+                          </div>
+                        )}
+                      </td>
+                      <td>{formatOnlineFor(onlineTodayFor(user))}</td>
                       <td>{formatAmount(earnedFor(user))}</td>
                       <td>
                         <span className={`badge ${user.isBusy ? "bg-danger" : "bg-success"}`}>

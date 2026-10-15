@@ -155,6 +155,12 @@ const OverallCallHistoryPage = () => {
   });
   const [dayWiseCounts, setDayWiseCounts] = useState([]);
   const [monthWiseCounts, setMonthWiseCounts] = useState([]);
+  // The day and month tables page independently of the call list — the server
+  // has always paginated them, there was simply no control to drive it.
+  const [dayPage, setDayPage] = useState(1);
+  const [monthPage, setMonthPage] = useState(1);
+  const [dayTotalPages, setDayTotalPages] = useState(1);
+  const [monthTotalPages, setMonthTotalPages] = useState(1);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: DEFAULT_LIMIT,
@@ -220,6 +226,8 @@ const OverallCallHistoryPage = () => {
       limit: DEFAULT_LIMIT,
       timezone,
       callType: activeFilters.callType,
+      dayPage,
+      monthPage,
     };
 
     if (debouncedSearch) params.search = debouncedSearch;
@@ -281,6 +289,12 @@ const OverallCallHistoryPage = () => {
               []
             )
           );
+          setDayTotalPages(
+            getNestedValue(payload, ["dayPagination.totalPages"], 1) || 1
+          );
+          setMonthTotalPages(
+            getNestedValue(payload, ["monthPagination.totalPages"], 1) || 1
+          );
           setPagination({
             page: nextPagination?.page ?? currentPage,
             limit: nextPagination?.limit ?? DEFAULT_LIMIT,
@@ -314,13 +328,17 @@ const OverallCallHistoryPage = () => {
         setIsLoading(false);
       })
     );
-  }, [currentPage, debouncedFilters, debouncedSearch, dispatch, timezone]);
+  }, [currentPage, dayPage, monthPage, debouncedFilters, debouncedSearch, dispatch, timezone]);
 
   useEffect(() => {
     fetchCallHistory();
   }, [fetchCallHistory]);
 
   const handleFilterChange = (key, value) => {
+    // The day/month tables are rebuilt by a filter change, so an old page
+    // number would point past the end of the new result.
+    setDayPage(1);
+    setMonthPage(1);
     setFilters((prev) => ({
       ...prev,
       [key]: value,
@@ -572,6 +590,11 @@ const OverallCallHistoryPage = () => {
                 )}
               </tbody>
             </Table>
+            <TablePagination
+              currentPage={dayPage}
+              totalPages={dayTotalPages}
+              onPageChange={setDayPage}
+            />
           </Card>
         </Col>
 
@@ -614,6 +637,11 @@ const OverallCallHistoryPage = () => {
                 )}
               </tbody>
             </Table>
+            <TablePagination
+              currentPage={monthPage}
+              totalPages={monthTotalPages}
+              onPageChange={setMonthPage}
+            />
           </Card>
         </Col>
       </Row>
