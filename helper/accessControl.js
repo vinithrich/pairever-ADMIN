@@ -30,6 +30,7 @@ export const ROUTE_ACCESS = [
   { path: "/staff-speaking-reports", accessKey: "reports" },
   { path: "/system-settings", accessKey: "settingsManagement" },
   { path: "/popups", accessKey: "settingsManagement" },
+  { path: "/youtube-videos", accessKey: "youtubeVideos" },
 ];
 
 const isObject = (value) => value && typeof value === "object";

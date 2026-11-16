@@ -16,7 +16,7 @@ import {
 import { useDispatch } from "react-redux";
 import Notiflix from "notiflix";
 import SortableHeader from "@/components/SortableHeader";
-import apiHelper from "@/helper/apiHelper";
+import apiHelper, { authUrl, getAuthHeaders } from "@/helper/apiHelper";
 import { sortRows } from "@/helper/tableSort";
 import AppBadge from "@/components/AppBadge";
 import {
@@ -34,6 +34,15 @@ const StaffDetail = () => {
   const dispatch = useDispatch();
 
   const [staff, setStaff] = useState(null);
+  // The ID document is fetched as a blob, not linked. It has no public URL, and
+  // an <img src> cannot send the Authorization header the route requires.
+  const [idDocUrl, setIdDocUrl] = useState("");
+  const [idDocError, setIdDocError] = useState("");
+  // Bank accounts come from their own admin route — the withdrawal rows below
+  // only show the bank fields copied onto a past withdrawal, which say nothing
+  // about which accounts a staff has registered or whether they proved them.
+  const [bankAccounts, setBankAccounts] = useState([]);
+  const [bankDocUrls, setBankDocUrls] = useState({});
   // Admin restrictions. Mirrors the four scopes the backend accepts.
   const [blockForm, setBlockForm] = useState({ scope: "all", mode: "permanent", days: 7, reason: "" });
   const [isBlockSaving, setIsBlockSaving] = useState(false);
@@ -108,21 +117,6 @@ const StaffDetail = () => {
     chatCoinsPerMinute: staffData?.chatCoinsPerMinute ?? staffData?.coinsPerMinute ?? 0,
   });
   // ✅ NEW: earning calculation function
-  const calculateStaffEarning = (call) => {
-    const duration = Number(call.callDuration) || 0;
-    const minimumDuration = duration > 0 ? Math.max(duration, 60) : 0;
-
-    if (call.callType === "audio") {
-      return ((minimumDuration / 60) * 5).toFixed(2);
-    } else if (call.callType === "video") {
-      return ((minimumDuration / 60) * 10).toFixed(2);
-    } else if (call.callType === "chat") {
-      return "1.50";
-    }
-
-    return "0.00";
-  };
-
   const formatDuration = (totalSeconds) => {
     const safeSeconds = Math.max(0, Number(totalSeconds) || 0);
     const hours = Math.floor(safeSeconds / 3600);
@@ -166,12 +160,17 @@ const StaffDetail = () => {
       GetSingleStaffApi(userId, (resp) => {
         if (resp?.status) {
           setStaff(resp.data);
-          // ✅ MODIFY: inject calculated earning into callHistory
-          const updatedHistory = (resp.callHistory || []).map((call) => ({
-            ...call,
-            calculatedEarned: calculateStaffEarning(call),
-          }));
-          setCallHistory(updatedHistory);
+          // staffEarned comes straight from the call record: what this staff was
+          // ACTUALLY credited, including any night bonus and any proration applied
+          // when the user's balance ran out mid-call.
+          //
+          // It used to be recomputed here from hardcoded rates (audio 5, video 10,
+          // chat a flat 1.50, with a 60-second minimum) that matched no staff on the
+          // platform and no rate the server bills at. A staff on audio 10 saw exactly
+          // half of what they were paid, and one on the platform rate of 2 saw more
+          // than double. This is the screen an admin opens when a staff queries their
+          // pay, so it has to show the paid figure, not a guess at it.
+          setCallHistory(resp.callHistory || []);
         } else {
           Notiflix.Notify.failure(
             resp?.message || "Failed to fetch staff details"
@@ -255,6 +254,105 @@ const StaffDetail = () => {
   useEffect(() => {
     loadBlockReasons();
   }, [loadBlockReasons]);
+
+  // Fetches a private document as a blob. These files have no public URL, so an
+  // <img src> cannot reach them — only a request carrying the admin's token can.
+  const fetchPrivateDoc = useCallback(async (endpoint) => {
+    const resp = await fetch(`${authUrl}/${endpoint}`, { headers: getAuthHeaders() });
+    if (!resp.ok) {
+      // Every failure path returns JSON, so the body carries the reason.
+      const detail = await resp.json().catch(() => null);
+      throw new Error(detail?.message || `Could not load document (${resp.status})`);
+    }
+    return URL.createObjectURL(await resp.blob());
+  }, []);
+
+  // The staff's bank accounts, plus each attached document.
+  useEffect(() => {
+    const staffId = staff?._id;
+    if (!staffId) {
+      setBankAccounts([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const created = [];
+
+    (async () => {
+      try {
+        const resp = await fetch(`${authUrl}/staff-bank-details/${staffId}`, {
+          headers: getAuthHeaders(),
+        });
+        const body = await resp.json().catch(() => null);
+        if (cancelled || !body?.status) return;
+        const rows = body.data || [];
+        setBankAccounts(rows);
+
+        // Load the proofs in parallel; one failing must not hide the others.
+        const pairs = await Promise.all(
+          rows
+            .filter((r) => r.hasDocument)
+            .map(async (r) => {
+              try {
+                const url = await fetchPrivateDoc(`bank-document/${r._id}`);
+                created.push(url);
+                return [r._id, url];
+              } catch {
+                return [r._id, ""];
+              }
+            })
+        );
+        if (!cancelled) setBankDocUrls(Object.fromEntries(pairs));
+      } catch {
+        if (!cancelled) setBankAccounts([]);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      created.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [staff?._id, fetchPrivateDoc]);
+
+  // Load the ID document whenever the staff (or their document) changes.
+  useEffect(() => {
+    const fileName = staff?.IDimage;
+    const staffId = staff?._id;
+    if (!fileName || !staffId) {
+      setIdDocUrl("");
+      setIdDocError("");
+      return undefined;
+    }
+
+    let objectUrl = "";
+    let cancelled = false;
+
+    (async () => {
+      try {
+        setIdDocError("");
+        const resp = await fetch(`${authUrl}/staff-id-document/${staffId}`, {
+          headers: getAuthHeaders(),
+        });
+        if (!resp.ok) {
+          // Every failure path returns JSON, so the body carries the reason.
+          const detail = await resp.json().catch(() => null);
+          throw new Error(detail?.message || `Could not load document (${resp.status})`);
+        }
+        const blob = await resp.blob();
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setIdDocUrl(objectUrl);
+      } catch (err) {
+        if (!cancelled) setIdDocError(err.message || "Could not load document");
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      // Without this the blob stays in memory for the life of the tab.
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [staff?._id, staff?.IDimage]);
 
   const saveNewReason = async () => {
     const text = newReason.trim();
@@ -513,7 +611,7 @@ const StaffDetail = () => {
       userName: (call) => call.userName || "",
       userPhone: (call) => call.userPhone || "",
       userSpentAmount: (call) => call.userSpentAmount ?? 0,
-      calculatedEarned: (call) => call.calculatedEarned ?? 0,
+      staffEarned: (call) => Number(call.staffEarned) || 0,
     };
 
     return sortRows(
@@ -869,10 +967,99 @@ const StaffDetail = () => {
       </Card>
 
       <Card className="mb-4 shadow-sm">
+        <Card.Header>ID Document</Card.Header>
+        <Card.Body>
+          {/* ID Type and ID Number are already shown in the ID Verification card
+              above; this card is the document itself. */}
+          {!staff.IDimage ? (
+            <div className="text-muted small">
+              No document on file. Documents are collected from new registrations
+              only, so staff who registered earlier have none.
+            </div>
+          ) : idDocError ? (
+            <div className="text-danger small">{idDocError}</div>
+          ) : !idDocUrl ? (
+            <div className="text-muted small">Loading document…</div>
+          ) : (
+            <>
+              <img
+                src={idDocUrl}
+                alt="Staff ID document"
+                style={{ maxWidth: "100%", maxHeight: 420, borderRadius: 8, border: "1px solid rgba(255,255,255,0.15)" }}
+              />
+              <div className="text-muted small mt-2">
+                Visible to admins with staff management permission. This image has
+                no public link and is not served from the uploads folder.
+              </div>
+            </>
+          )}
+        </Card.Body>
+      </Card>
+
+      <Card className="mb-4 shadow-sm">
+        <Card.Header>Bank Accounts</Card.Header>
+        <Card.Body>
+          {bankAccounts.length === 0 ? (
+            <div className="text-muted small">No bank account saved.</div>
+          ) : (
+            bankAccounts.map((acc, i) => (
+              <div key={acc._id} className={i > 0 ? "mt-4 pt-4 border-top" : ""}>
+                <Row className="g-2">
+                  <Col md={6}>
+                    <p className="mb-1"><b>Holder:</b> {acc.bankHolderName || <span className="text-muted">—</span>}</p>
+                    <p className="mb-1"><b>Bank:</b> {acc.bankNamee || <span className="text-muted">—</span>}</p>
+                    <p className="mb-1"><b>Account Number:</b> {acc.accountNumber || <span className="text-muted">—</span>}</p>
+                  </Col>
+                  <Col md={6}>
+                    <p className="mb-1"><b>IFSC:</b> {acc.IFSC || <span className="text-muted">—</span>}</p>
+                    <p className="mb-1"><b>UPI:</b> {acc.UPI || <span className="text-muted">—</span>}</p>
+                    <p className="mb-1">
+                      <b>Added:</b>{" "}
+                      {acc.createdAt ? new Date(acc.createdAt).toLocaleString() : <span className="text-muted">—</span>}
+                    </p>
+                  </Col>
+                </Row>
+
+                {!acc.hasDocument ? (
+                  <div className="text-muted small mt-2">
+                    No proof document. Documents are collected from new bank
+                    accounts only, so accounts added earlier have none.
+                  </div>
+                ) : bankDocUrls[acc._id] ? (
+                  <img
+                    src={bankDocUrls[acc._id]}
+                    alt="Bank proof document"
+                    className="mt-2"
+                    style={{ maxWidth: "100%", maxHeight: 360, borderRadius: 8, border: "1px solid rgba(255,255,255,0.15)" }}
+                  />
+                ) : bankDocUrls[acc._id] === "" ? (
+                  <div className="text-danger small mt-2">Could not load the document.</div>
+                ) : (
+                  <div className="text-muted small mt-2">Loading document…</div>
+                )}
+              </div>
+            ))
+          )}
+        </Card.Body>
+      </Card>
+
+      <Card className="mb-4 shadow-sm">
         <Card.Header>Account Info</Card.Header>
         <Card.Body>
           <p>
             <b>Created At:</b> {new Date(staff.createdAt).toLocaleString()}
+          </p>
+          <p>
+            <b>Approved At:</b>{" "}
+            {staff.approvedAt ? (
+              new Date(staff.approvedAt).toLocaleString()
+            ) : staff.isApproved === "1" ? (
+              // Approved before the date was recorded. Saying so is better than an
+              // empty field, which reads as "approved just now" or as a bug.
+              <span className="text-muted">Approved — date not recorded</span>
+            ) : (
+              <span className="text-muted">Not approved</span>
+            )}
           </p>
           <p>
             <b>Last Updated:</b> {new Date(staff.updatedAt).toLocaleString()}
@@ -1047,8 +1234,8 @@ const StaffDetail = () => {
                     <th><SortableHeader label="From App" sortKey="appLabel" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="User Name" sortKey="userName" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                     <th><SortableHeader label="User Phone" sortKey="userPhone" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
-                    <th><SortableHeader label="User Spent" sortKey="userSpentAmount" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
-                    <th><SortableHeader label="Staff Earned" sortKey="calculatedEarned" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
+                    <th><SortableHeader label="Coins Spent" sortKey="userSpentAmount" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
+                    <th><SortableHeader label="Staff Earned" sortKey="staffEarned" sortConfig={callSortConfig} onSort={handleCallSort} /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1068,10 +1255,10 @@ const StaffDetail = () => {
                       <td>{call.userName}</td>
                       <td>{call.userPhone}</td>
                       <td className="text-danger">
-                        Rs {formatAmount(call.userSpentAmount)}
+                        {formatAmount(call.userSpentAmount)}
                       </td>
                       <td className="text-success">
-                        Rs {formatAmount(call.calculatedEarned)}
+                        Rs {formatAmount(call.staffEarned)}
                       </td>
                     </tr>
                   ))}

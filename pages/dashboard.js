@@ -66,6 +66,8 @@ const Dashboard = () => {
                 "3": "HeyLove", heylove: "HeyLove",
                 "4": "Doly", doly: "Doly",
                 "5": "Bestie", bestie: "Bestie", best: "Bestie",
+                "6": "Lovetoday", lovetoday: "Lovetoday",
+                "7": "NaughtyTalk", naughtytalk: "NaughtyTalk",
                 "8": "Flirt Fling", flirtfling: "Flirt Fling",
             }[key] || `App ${value}`
         );

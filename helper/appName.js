@@ -9,6 +9,8 @@ const APP_ALIASES = {
   "3": ["3", "heylove", "hey love"],
   "4": ["4", "doly"],
   "5": ["5", "bestie", "best"],
+  "6": ["6", "lovetoday", "love today", "love-today"],
+  "7": ["7", "naughtytalk", "naughty talk", "naughty-talk"],
   "8": ["8", "flirtfling", "flirt fling", "flirt-fling"],
 };
 
@@ -19,6 +21,8 @@ const APP_LABELS = {
   "3": "Heylove",
   "4": "Doly",
   "5": "Bestie",
+  "6": "Lovetoday",
+  "7": "NaughtyTalk",
   "8": "Flirt Fling",
 };
 

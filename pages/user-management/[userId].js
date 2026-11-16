@@ -467,7 +467,7 @@ const UserDetail = () => {
                   <th><SortableHeader label="Duration (sec)" sortKey="callDuration" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Staff" sortKey="staffName" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Staff Phone" sortKey="staffPhone" sortConfig={sortConfig} onSort={handleSort} /></th>
-                  <th><SortableHeader label="User Spent" sortKey="userSpentAmount" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Coins Spent" sortKey="userSpentAmount" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Staff Earned" sortKey="staffEarned" sortConfig={sortConfig} onSort={handleSort} /></th>
                 </tr>
               </thead>
@@ -483,7 +483,7 @@ const UserDetail = () => {
                     <td>{call?.staffName}</td>
                     <td>{call?.staffPhone}</td>
                     <td className="text-danger">
-                      Rs {formatAmount(call?.userSpentAmount)}
+                      {formatAmount(call?.userSpentAmount)}
                     </td>
                     <td className="text-success">
                       Rs {formatAmount(call?.staffEarned)}

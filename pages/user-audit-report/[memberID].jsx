@@ -594,7 +594,7 @@ const UserAuditReportPage = () => {
               <th>Type</th>
               <th>Staff</th>
               <th>Duration</th>
-              <th>User Spent</th>
+              <th>Coins Spent</th>
               <th>Staff Earned</th>
             </tr>
           </thead>

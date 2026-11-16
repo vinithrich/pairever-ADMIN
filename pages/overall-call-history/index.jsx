@@ -714,7 +714,7 @@ const OverallCallHistoryPage = () => {
                   </th>
                   <th>
                     <SortableHeader
-                      label="User Spent"
+                      label="Coins Spent"
                       sortKey="userSpentAmount"
                       sortConfig={sortConfig}
                       onSort={handleSort}

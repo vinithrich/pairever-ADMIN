@@ -44,17 +44,36 @@ const istDate = (offsetDays = 0) => {
   return ist.toISOString().slice(0, 10);
 };
 
+// Offsets only — the field names are supplied by whichever row renders them, so
+// the same four presets drive both the Joined and the Approved ranges.
+//
+// Rolling windows, not calendar week/month: "the last 7 days" is the question
+// being asked of a date, and it does not collapse to a single day each Monday
+// the way a calendar week does.
 const DATE_PRESETS = [
-  { key: "today", label: "Today", range: () => ({ fromDate: istDate(0), toDate: istDate(0) }) },
-  { key: "yesterday", label: "Yesterday", range: () => ({ fromDate: istDate(-1), toDate: istDate(-1) }) },
-  // Rolling windows, not calendar week/month: "the last 7 days" is the question
-  // being asked of a joining date, and it does not collapse to a single day each
-  // Monday the way a calendar week does.
-  { key: "week", label: "Last 7 days", range: () => ({ fromDate: istDate(-6), toDate: istDate(0) }) },
-  { key: "month", label: "Last 30 days", range: () => ({ fromDate: istDate(-29), toDate: istDate(0) }) },
+  { key: "today", label: "Today", from: 0, to: 0 },
+  { key: "yesterday", label: "Yesterday", from: -1, to: -1 },
+  { key: "week", label: "Last 7 days", from: -6, to: 0 },
+  { key: "month", label: "Last 30 days", from: -29, to: 0 },
 ];
 
+const presetRange = (preset, fromKey, toKey) => ({
+  [fromKey]: istDate(preset.from),
+  [toKey]: istDate(preset.to),
+});
+
 const nf = new Intl.NumberFormat("en-IN");
+
+// Where this staff signed up.
+//
+// Every record written before the website form existed has no registrationSource at
+// all, and all of those came from the app — so a missing value reads as "app" rather
+// than "unknown". That keeps 12,620 historical rows truthful without a migration.
+const SOURCE_LABELS = {
+  app: { label: "App", variant: "bg-secondary" },
+  website: { label: "Website", variant: "bg-info" },
+};
+const sourceOf = (staff) => SOURCE_LABELS[staff?.registrationSource] || SOURCE_LABELS.app;
 
 // Every filter at its "no filter" value, plus the page and search. This is also
 // the shape held in the URL: anything at its default here is left out of the
@@ -71,6 +90,8 @@ const EMPTY_FILTERS = {
   callType: "all",
   fromDate: "",
   toDate: "",
+  approvedFrom: "",
+  approvedTo: "",
   minEarnings: "",
   maxEarnings: "",
   sortBy: "createdAt",
@@ -190,7 +211,9 @@ const ManageInvoice = () => {
         "Pending Balance": Number(staff.pendingBalance) || 0,
         "Total Earnings": Number(staff.totalEarnings) || 0,
         DOB: staff.dob || "-",
+        "Registered Via": sourceOf(staff).label,
         Joined: staff.createdAt ? new Date(staff.createdAt).toLocaleString("en-IN") : "-",
+        Approved: staff.approvedAt ? new Date(staff.approvedAt).toLocaleString("en-IN") : "-",
         "Last Updated": staff.updatedAt ? new Date(staff.updatedAt).toLocaleString("en-IN") : "-",
         "Last Call": staff.lastCallAt ? new Date(staff.lastCallAt).toLocaleString("en-IN") : "-",
       }));
@@ -500,6 +523,7 @@ const ManageInvoice = () => {
       isApproved: (user) => user.isApproved || "",
       status: (user) => (user.isOnline ? "Online" : "Offline"),
       createdAt: (user) => user.createdAt || "",
+      registrationSource: (user) => sourceOf(user).label,
     };
 
     return sortRows(
@@ -659,6 +683,26 @@ const ManageInvoice = () => {
             </Col>
 
             <Col xs={6} md={3} lg={2}>
+              <Form.Label className="fw-semibold small mb-1">Approved from</Form.Label>
+              <Form.Control
+                type="date"
+                value={view.approvedFrom}
+                max={view.approvedTo || undefined}
+                onChange={(e) => setFilter("approvedFrom", e.target.value)}
+              />
+            </Col>
+
+            <Col xs={6} md={3} lg={2}>
+              <Form.Label className="fw-semibold small mb-1">Approved to</Form.Label>
+              <Form.Control
+                type="date"
+                value={view.approvedTo}
+                min={view.approvedFrom || undefined}
+                onChange={(e) => setFilter("approvedTo", e.target.value)}
+              />
+            </Col>
+
+            <Col xs={6} md={3} lg={2}>
               <Form.Label className="fw-semibold small mb-1">Earned min</Form.Label>
               <Form.Control
                 type="number"
@@ -688,6 +732,7 @@ const ManageInvoice = () => {
                   onChange={(e) => setFilter("sortBy", e.target.value)}
                 >
                   <option value="createdAt">Joined date</option>
+                  <option value="approvedAt">Approved date</option>
                   <option value="earnings">Staff earned</option>
                   <option value="name">Name</option>
                   <option value="lastCall">Last call</option>
@@ -708,7 +753,7 @@ const ManageInvoice = () => {
           <div className="d-flex flex-wrap align-items-center gap-2 mt-3">
             <span className="text-muted small me-1">Joined:</span>
             {DATE_PRESETS.map((preset) => {
-              const range = preset.range();
+              const range = presetRange(preset, "fromDate", "toDate");
               const active =
                 view.fromDate === range.fromDate && view.toDate === range.toDate;
               return (
@@ -730,6 +775,43 @@ const ManageInvoice = () => {
               or pick your own dates in Joined from / to above
             </span>
           </div>
+
+          <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
+            <span className="text-muted small me-1">Approved:</span>
+            {DATE_PRESETS.map((preset) => {
+              const range = presetRange(preset, "approvedFrom", "approvedTo");
+              const active =
+                view.approvedFrom === range.approvedFrom &&
+                view.approvedTo === range.approvedTo;
+              return (
+                <Button
+                  key={preset.key}
+                  size="sm"
+                  variant={active ? "primary" : "outline-primary"}
+                  onClick={() =>
+                    setView(
+                      active
+                        ? { approvedFrom: "", approvedTo: "", page: 1 }
+                        : { ...range, page: 1 }
+                    )
+                  }
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+            <span className="text-muted small ms-1">
+              or pick your own dates in Approved from / to above
+            </span>
+          </div>
+
+          {(view.approvedFrom || view.approvedTo) && (
+            <div className="text-muted small mt-2">
+              Approval dates are recorded from the day this feature went live.
+              Staff approved before then have no date and match no range, so they
+              are not counted here.
+            </div>
+          )}
 
           <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
             <div className="text-muted small">
@@ -776,7 +858,9 @@ const ManageInvoice = () => {
                   <th><SortableHeader label="Role" sortKey="role" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="is Verified" sortKey="isApproved" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Registered Via" sortKey="registrationSource" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Created At" sortKey="createdAt" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Registered Time" sortKey="createdAt" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -826,8 +910,25 @@ const ManageInvoice = () => {
                         )}
                       </td>
                       <td>
+                        <span className={`badge ${sourceOf(user).variant}`}>
+                          {sourceOf(user).label}
+                        </span>
+                      </td>
+                      <td>
                         {user.createdAt
                           ? new Date(user.createdAt).toLocaleDateString()
+                          : "-"}
+                      </td>
+                      <td>
+                        {/* The time of day the same createdAt stamp carries. Shown
+                            apart from the date because a run of signups within one
+                            minute is the signal that matters here. */}
+                        {user.createdAt
+                          ? new Date(user.createdAt).toLocaleTimeString("en-IN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                            })
                           : "-"}
                       </td>
                       <td>
@@ -878,7 +979,7 @@ const ManageInvoice = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="12" className="text-center">
+                    <td colSpan="14" className="text-center">
                       No Users Found
                     </td>
                   </tr>

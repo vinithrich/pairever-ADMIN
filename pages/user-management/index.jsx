@@ -29,6 +29,18 @@ import {
 
 const formatCoins = (value) => Math.round(Number(value) || 0).toLocaleString("en-IN");
 
+// Where this user signed up.
+//
+// Users have only ever registered inside the app — there is no public web signup
+// for them the way there now is for hosts — so a record with no registrationSource
+// is an app registration, not an unknown one. The field is read rather than assumed
+// so that the day a web signup exists, this column is already telling the truth.
+const SOURCE_LABELS = {
+  app: { label: "App", variant: "bg-secondary" },
+  website: { label: "Website", variant: "bg-info" },
+};
+const sourceOf = (user) => SOURCE_LABELS[user?.registrationSource] || SOURCE_LABELS.app;
+
 const ManageInvoice = () => {
   const router = useRouter();
   const dispatch = useDispatch();
@@ -350,6 +362,7 @@ const ManageInvoice = () => {
       coinBalance: (user) => user.coinBalance ?? 0,
       role: (user) => user.role || "",
       status: (user) => (user.isLogin ? "Online" : "Offline"),
+      registrationSource: (user) => sourceOf(user).label,
       createdAt: (user) => user.createdAt || "",
     };
 
@@ -463,7 +476,9 @@ const ManageInvoice = () => {
                   <th><SortableHeader label="Role" sortKey="role" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Status" sortKey="status" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Platform" sortKey="appName" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Registered On" sortKey="registrationSource" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Created At" sortKey="createdAt" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Registered Time" sortKey="createdAt" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -519,13 +534,23 @@ const ManageInvoice = () => {
                               ? "bg-dark"
                               : user.appName && (user.appName.toLowerCase() === "flirtfling" || user.appName.toLowerCase() === "flirt fling" || user.appName === "8")
                               ? ""
+                              : user.appName && (user.appName.toLowerCase() === "lovetoday" || user.appName.toLowerCase() === "love today" || user.appName === "6")
+                              ? ""
+                              : user.appName && (user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7")
+                              ? ""
                               : "bg-primary"
                           }`}
                           // Every Bootstrap badge colour is already assigned to another app,
-                          // so Flirt Fling gets its own pink rather than sharing one.
+                          // so the apps added after Bestie carry their own brand colour
+                          // here rather than sharing one. Values match APP_COLORS in
+                          // components/AppBadge.jsx.
                           style={
                             user.appName && (user.appName.toLowerCase() === "flirtfling" || user.appName.toLowerCase() === "flirt fling" || user.appName === "8")
                               ? { backgroundColor: "#e83e8c", color: "#fff" }
+                              : user.appName && (user.appName.toLowerCase() === "lovetoday" || user.appName.toLowerCase() === "love today" || user.appName === "6")
+                              ? { backgroundColor: "#059669", color: "#fff" }
+                              : user.appName && (user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7")
+                              ? { backgroundColor: "#4338ca", color: "#fff" }
                               : undefined
                           }
                         >
@@ -542,6 +567,10 @@ const ManageInvoice = () => {
                               ? "Bestie"
                               : user.appName.toLowerCase() === "flirtfling" || user.appName.toLowerCase() === "flirt fling" || user.appName === "8"
                               ? "Flirt Fling"
+                              : user.appName.toLowerCase() === "lovetoday" || user.appName.toLowerCase() === "love today" || user.appName === "6"
+                              ? "Lovetoday"
+                              : user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7"
+                              ? "NaughtyTalk"
                               : user.appName === "0"
                               ? "PairEver"
                               : user.appName
@@ -549,8 +578,26 @@ const ManageInvoice = () => {
                         </span>
                       </td>
                       <td>
+                        <span className={`badge ${sourceOf(user).variant}`}>
+                          {sourceOf(user).label}
+                        </span>
+                      </td>
+                      <td>
                         {user.createdAt
                           ? new Date(user.createdAt).toLocaleDateString()
+                          : "-"}
+                      </td>
+                      <td>
+                        {/* The time of day carried by the same createdAt stamp. Kept in
+                            its own column because the date alone cannot show a burst of
+                            signups inside one minute, which is what fake accounts look
+                            like. */}
+                        {user.createdAt
+                          ? new Date(user.createdAt).toLocaleTimeString("en-IN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              second: "2-digit",
+                            })
                           : "-"}
                       </td>
                       <td>
@@ -597,7 +644,7 @@ const ManageInvoice = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="12" className="text-center">
+                    <td colSpan="14" className="text-center">
                       No Users Found
                     </td>
                   </tr>

@@ -158,6 +158,8 @@ const makeRequest = async (
     else if (selectedApp === "heylove" || selectedApp === "hey love") selectedApp = "3";
     else if (selectedApp === "doly") selectedApp = "4";
     else if (selectedApp === "bestie" || selectedApp === "best") selectedApp = "5";
+    else if (selectedApp === "lovetoday" || selectedApp === "love today") selectedApp = "6";
+    else if (selectedApp === "naughtytalk" || selectedApp === "naughty talk") selectedApp = "7";
     else if (selectedApp === "flirtfling" || selectedApp === "flirt fling") selectedApp = "8";
     headers["X-App-Name"] = selectedApp;
   }

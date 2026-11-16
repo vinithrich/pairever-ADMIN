@@ -45,6 +45,7 @@ const ACCESS_OPTIONS = [
   { key: "feeManagement", label: "Fee Management" },
   { key: "referralHistories", label: "Referral Histories" },
   { key: "settingsManagement", label: "System Settings & Popups" },
+  { key: "youtubeVideos", label: "YouTube Videos" },
   { key: "subAdminManagement", label: "Sub-Admin Management" },
 ];
 

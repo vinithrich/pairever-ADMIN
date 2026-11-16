@@ -6,6 +6,7 @@ import { PageHeading } from "@/widgets";
 import apiHelper from "@/helper/apiHelper";
 import TablePagination from "@/components/TablePagination";
 import AppBadge from "@/components/AppBadge";
+import LanguageBadge from "@/components/LanguageBadge";
 
 const PERIODS = [
   { key: "today", label: "Today" },
@@ -36,6 +37,23 @@ const istTodayISO = () => {
 const nf = new Intl.NumberFormat("en-IN");
 const USER_LIMIT = 25;
 
+// The languages present in live data, newest counts at the time of writing:
+// Tamil 226,972 · English 43,334 · Hindi 33,650 · Kannada 28,452 ·
+// Malayalam 25,258 · Telugu 8,535, plus a long tail. Listed explicitly rather
+// than derived from the rows on screen, so the dropdown is complete before
+// anything is fetched and does not change as you page.
+const LANGUAGES = [
+  "Tamil", "English", "Hindi", "Kannada", "Malayalam", "Telugu",
+  "Bengali", "Marathi", "Gujarati", "Punjabi",
+];
+
+// 75,405 users have never picked one, and they are worth being able to isolate.
+const NO_LANGUAGE = "__none__";
+
+// The endpoint's maximum page size, and the ceiling the CSV export already uses.
+const SCAN_LIMIT = 100;
+const SCAN_MAX_PAGES = 50;
+
 const AcquisitionReportPage = () => {
   const router = useRouter();
   const [period, setPeriod] = useState("today");
@@ -48,7 +66,14 @@ const AcquisitionReportPage = () => {
   // not a client-side merge of the per-app lists.
   const [listApp, setListApp] = useState("all");
   const [segment, setSegment] = useState("joined");
+  // "" = off. While it is off the server paginates as before; choosing a
+  // language is what switches this list into client-side mode.
+  const [languageFilter, setLanguageFilter] = useState("");
+  const [scannedUsers, setScannedUsers] = useState([]);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanTruncated, setScanTruncated] = useState(false);
   const [users, setUsers] = useState([]);
+  console.log("🚀 ~ file: index.jsx:49 ~ AcquisitionReportPage ~ users:", users)
   const [userTotal, setUserTotal] = useState(0);
   const [userPage, setUserPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -81,6 +106,40 @@ const AcquisitionReportPage = () => {
     }
   }, [periodParams]);
 
+  /**
+   * Walk the server's pages for the CURRENT selection and return every row.
+   *
+   * The endpoint filters by app, segment, period and search, but not by
+   * language — so language is the one filter that has to be applied here. That
+   * means having the whole set in hand, not one page of it.
+   *
+   * Bounded at SCAN_MAX_PAGES so a wide period cannot turn into hundreds of
+   * round trips; the caller surfaces the cut-off rather than silently showing a
+   * partial list.
+   */
+  const scanAllUsers = useCallback(async () => {
+    const p = new URLSearchParams(periodParams);
+    p.set("appName", listApp);
+    p.set("segment", segment);
+    p.set("limit", String(SCAN_LIMIT));
+    if (debouncedSearch.trim()) p.set("search", debouncedSearch.trim());
+
+    const collected = [];
+    let truncated = false;
+
+    for (let page = 1; page <= SCAN_MAX_PAGES; page += 1) {
+      p.set("page", String(page));
+      // eslint-disable-next-line no-await-in-loop
+      const resp = await apiHelper.getRequest(`app-report/users?${p.toString()}`);
+      const batch = resp?.data || [];
+      collected.push(...batch);
+      if (batch.length < SCAN_LIMIT) break;
+      if (page === SCAN_MAX_PAGES) truncated = true;
+    }
+
+    return { collected, truncated };
+  }, [periodParams, listApp, segment, debouncedSearch]);
+
   const loadUsers = useCallback(async () => {
     setIsLoadingUsers(true);
     try {
@@ -105,8 +164,37 @@ const AcquisitionReportPage = () => {
     }
   }, [periodParams, listApp, segment, userPage, debouncedSearch]);
 
+  const isFiltering = Boolean(languageFilter);
+
   useEffect(() => { loadSummary(); }, [loadSummary]);
-  useEffect(() => { loadUsers(); }, [loadUsers]);
+  // Server pagination stays in charge unless a language is chosen.
+  useEffect(() => { if (!languageFilter) loadUsers(); }, [loadUsers, languageFilter]);
+
+  // One scan per selection, not per language: switching between languages
+  // re-filters what is already in memory instead of fetching again.
+  useEffect(() => {
+    if (!languageFilter) {
+      setScannedUsers([]);
+      setScanTruncated(false);
+      return;
+    }
+    let cancelled = false;
+    setIsScanning(true);
+    scanAllUsers()
+      .then(({ collected, truncated }) => {
+        if (cancelled) return;
+        setScannedUsers(collected);
+        setScanTruncated(truncated);
+      })
+      .catch(() => {
+        if (!cancelled) setScannedUsers([]);
+      })
+      .finally(() => { if (!cancelled) setIsScanning(false); });
+    return () => { cancelled = true; };
+    // Deliberately keyed on `isFiltering`, not `languageFilter`: scanAllUsers
+    // does not depend on the language, so switching Tamil -> English re-filters
+    // what is already here instead of refetching the whole set.
+  }, [scanAllUsers, isFiltering]);
 
   // Changing what is being listed restarts at page 1, otherwise page 7 of the
   // old filter is requested against a result set that may not have 7 pages.
@@ -114,7 +202,36 @@ const AcquisitionReportPage = () => {
 
   const rows = data?.rows || [];
   const totals = data?.totals;
-  const totalUserPages = Math.max(1, Math.ceil(userTotal / USER_LIMIT));
+  const matchesLanguage = useCallback((u) => {
+    if (!languageFilter) return true;
+    const lang = String(u?.language || "").trim();
+    if (languageFilter === NO_LANGUAGE) return !lang;
+    return lang.toLowerCase() === languageFilter.toLowerCase();
+  }, [languageFilter]);
+
+  const filteredUsers = useMemo(
+    () => (isFiltering ? scannedUsers.filter(matchesLanguage) : users),
+    [isFiltering, scannedUsers, matchesLanguage, users],
+  );
+
+  // While filtering, the server's total counts every language, so the real
+  // figure is the length of what survived the filter.
+  const effectiveTotal = isFiltering ? filteredUsers.length : userTotal;
+  const totalUserPages = Math.max(1, Math.ceil(effectiveTotal / USER_LIMIT));
+
+  // The server already returns one page; only the client-side path has to slice.
+  const visibleUsers = useMemo(() => {
+    if (!isFiltering) return filteredUsers;
+    const safePage = Math.min(userPage, totalUserPages);
+    const start = (safePage - 1) * USER_LIMIT;
+    return filteredUsers.slice(start, start + USER_LIMIT);
+  }, [isFiltering, filteredUsers, userPage, totalUserPages]);
+
+  // The page number survives in the URL, so narrowing to two pages while on
+  // page nine would otherwise show an empty table with no explanation.
+  useEffect(() => {
+    if (userPage > totalUserPages) setUserPage(totalUserPages);
+  }, [userPage, totalUserPages, setUserPage]);
   const appLabel = listApp === "all"
     ? "All apps"
     : rows.find((r) => r.appName === listApp)?.label || listApp;
@@ -142,29 +259,22 @@ const AcquisitionReportPage = () => {
 
   // Exports the users currently being listed, not just the visible page.
   const exportUsers = async () => {
-    const p = new URLSearchParams(periodParams);
-    p.set("appName", listApp);
-    p.set("segment", segment);
-    p.set("page", "1");
-    p.set("limit", "100");
-    if (debouncedSearch.trim()) p.set("search", debouncedSearch.trim());
+    // Reuses the same scan the language filter uses, so the file always matches
+    // what is on screen — including the language, which the server cannot filter.
+    const { collected: all } = isFiltering && scannedUsers.length
+      ? { collected: scannedUsers }
+      : await scanAllUsers();
+    const collected = all.filter(matchesLanguage);
 
-    const collected = [];
-    for (let page = 1; page <= 50; page += 1) {
-      p.set("page", String(page));
-      const resp = await apiHelper.getRequest(`app-report/users?${p.toString()}`);
-      const batch = resp?.data || [];
-      collected.push(...batch);
-      if (batch.length < 100) break;
-    }
     if (!collected.length) {
       Notiflix.Notify.warning("Nothing to export");
       return;
     }
-    const header = ["Name", "App", "Member ID", "Phone", "Email", "Joined", "Verified", "Coin balance", "Deposited in period"];
+    const header = ["Name", "App", "Language", "Member ID", "Phone", "Email", "Joined", "Verified", "Coin balance", "Deposited in period"];
     const body = collected.map((u) => [
       `"${(u.name || "").replace(/"/g, "'")}"`,
       u.appLabel || "",
+      u.language || "",
       u.memberID || "",
       u.phone || "",
       u.email || "",
@@ -177,7 +287,10 @@ const AcquisitionReportPage = () => {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `users-${appLabel}-${segment}-${data?.range?.label || ""}.csv`
+    const langPart = languageFilter
+      ? `-${languageFilter === NO_LANGUAGE ? "no-language" : languageFilter}`
+      : "";
+    a.download = `users-${appLabel}${langPart}-${segment}-${data?.range?.label || ""}.csv`
       .replace(/\s+/g, "-").toLowerCase();
     a.click();
     URL.revokeObjectURL(url);
@@ -324,13 +437,22 @@ const AcquisitionReportPage = () => {
             <span className="fw-bold">
               User details — {appLabel}
               <span className="text-muted fw-normal ms-2">
-                {nf.format(userTotal)} user{userTotal === 1 ? "" : "s"}
+                {nf.format(effectiveTotal)} user{effectiveTotal === 1 ? "" : "s"}
               </span>
             </span>
-            <Button size="sm" variant="outline-secondary" onClick={exportUsers} disabled={!users.length}>
+            <Button size="sm" variant="outline-secondary" onClick={exportUsers} disabled={!visibleUsers.length}>
               Export users
             </Button>
           </div>
+
+          {isFiltering && scanTruncated && (
+            <div className="alert alert-warning py-2 small mt-2 mb-0">
+              This period has more than {nf.format(SCAN_LIMIT * SCAN_MAX_PAGES)} users,
+              which is as many as the language filter can read. The list below covers
+              the most recent {nf.format(SCAN_LIMIT * SCAN_MAX_PAGES)} only — narrow
+              the period or pick a single app for a complete answer.
+            </div>
+          )}
 
           <Row className="g-2 mt-2">
             <Col md={3}>
@@ -350,7 +472,19 @@ const AcquisitionReportPage = () => {
                 ))}
               </Form.Select>
             </Col>
-            <Col md={6}>
+            <Col md={3}>
+              <Form.Label className="small text-muted mb-1">Language</Form.Label>
+              <Form.Select
+                size="sm"
+                value={languageFilter}
+                onChange={(e) => { setLanguageFilter(e.target.value); setUserPage(1); }}
+              >
+                <option value="">All languages</option>
+                {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
+                <option value={NO_LANGUAGE}>No language set</option>
+              </Form.Select>
+            </Col>
+            <Col md={3}>
               <Form.Label className="small text-muted mb-1">Search</Form.Label>
               <Form.Control
                 size="sm"
@@ -370,6 +504,7 @@ const AcquisitionReportPage = () => {
                 <th className="py-3">Name</th>
                 <th className="py-3">Phone</th>
                 <th className="py-3">App</th>
+                <th className="py-3">Language</th>
                 <th className="py-3">Member ID</th>
                 {/* <th className="py-3">Email</th> */}
                 <th className="py-3">Joined</th>
@@ -379,18 +514,23 @@ const AcquisitionReportPage = () => {
               </tr>
             </thead>
             <tbody>
-              {isLoadingUsers ? (
-                <tr><td colSpan="10" className="text-center py-5 text-muted">Loading...</td></tr>
-              ) : !users.length ? (
-                <tr><td colSpan="10" className="text-center py-5 text-muted">No users match this selection.</td></tr>
+              {isLoadingUsers || isScanning ? (
+                <tr><td colSpan="11" className="text-center py-5 text-muted">
+                  {isScanning ? "Filtering by language..." : "Loading..."}
+                </td></tr>
+              ) : !visibleUsers.length ? (
+                <tr><td colSpan="11" className="text-center py-5 text-muted">No users match this selection.</td></tr>
               ) : (
-                users.map((u, i) => (
+                visibleUsers.map((u, i) => (
                   <tr key={u._id}>
                     <td className="px-4 text-muted">{(userPage - 1) * USER_LIMIT + i + 1}</td>
                     <td className="fw-semibold text-white">{u.name || "—"}</td>
                     <td>{u.phone || "—"}</td>
                     <td>
                       <AppBadge appName={u.appName} label={u.appLabel} />
+                    </td>
+                    <td>
+                      <LanguageBadge language={u.language} />
                     </td>
                     <td className="text-muted small">{u.memberID || "—"}</td>
                     {/* <td className="text-muted small">{u.email || "—"}</td> */}

@@ -192,6 +192,13 @@ export const DashboardMenu = [
   },
   {
     id: uuid(),
+    title: "Affected Balance",
+    icon: "alert-circle",
+    link: "/affected-balance",
+    accessKey: "staffManagement",
+  },
+  {
+    id: uuid(),
     title: "Rewards & Engagement",
     grouptitle: true,
   },
@@ -276,6 +283,13 @@ export const DashboardMenu = [
     icon: "layers",
     link: "/popups",
     accessKey: "settingsManagement",
+  },
+  {
+    id: uuid(),
+    title: "YouTube Videos",
+    icon: "youtube",
+    link: "/youtube-videos",
+    accessKey: "youtubeVideos",
   },
   {
     id: uuid(),

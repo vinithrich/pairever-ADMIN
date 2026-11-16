@@ -15,6 +15,8 @@ const APP_COLORS = {
   "3": "#9333ea", // HeyLove
   "4": "#ff5500", // Doly
   "5": "#0077b6", // Bestie
+  "6": "#059669", // Lovetoday
+  "7": "#4338ca", // NaughtyTalk
   "8": "#c2185b", // Flirt Fling
 };
 

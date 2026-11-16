@@ -80,6 +80,28 @@ html[data-app="5"] {
   --app-accent-ink: #12151c;
 }
 
+// Lovetoday
+html[data-app="6"] {
+  --app-accent-start: #10b981;
+  --app-accent-end: #059669;
+  --app-accent-start-hover: #14c38d;
+  --app-accent-end-hover: #04895e;
+  --app-accent-soft: rgba(5, 150, 105, 0.75);
+  --app-accent-glow: rgba(5, 150, 105, 0.22);
+  --app-accent-ink: #ffffff;
+}
+
+// NaughtyTalk
+html[data-app="7"] {
+  --app-accent-start: #7c3aed;
+  --app-accent-end: #4338ca;
+  --app-accent-start-hover: #8445f0;
+  --app-accent-end-hover: #3b30b8;
+  --app-accent-soft: rgba(67, 56, 202, 0.75);
+  --app-accent-glow: rgba(67, 56, 202, 0.22);
+  --app-accent-ink: #ffffff;
+}
+
 // Flirt Fling
 html[data-app="8"] {
   --app-accent-start: #ff4d94;

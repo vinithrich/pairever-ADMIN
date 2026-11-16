@@ -49,6 +49,11 @@ const AppReportsPage = () => {
   const [period, setPeriod] = useState("today");
   const [from, setFrom] = useState(todayISO());
   const [to, setTo] = useState(todayISO());
+  // Optional time-of-day window, IST. These trim the ENDS of whatever period is
+  // selected — they are not repeated per day — so on a multi-day range this is one
+  // continuous span, not the same hours on each date.
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
 
   const [report, setReport] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -93,8 +98,14 @@ const AppReportsPage = () => {
       params.set("from", from);
       params.set("to", to || from);
     }
+    // "All Time" has no boundaries to trim, so the server ignores times for it and
+    // the inputs are disabled below.
+    if (period !== "all") {
+      if (startTime) params.set("startTime", startTime);
+      if (endTime) params.set("endTime", endTime);
+    }
     return params;
-  }, [period, from, to]);
+  }, [period, from, to, startTime, endTime]);
 
   useEffect(() => {
     apiHelper
@@ -521,6 +532,46 @@ const AppReportsPage = () => {
                 </Col>
               </>
             )}
+
+            <Col sm={6} md={4} lg={2}>
+              <Form.Label className="fw-bold small mb-1">Start time</Form.Label>
+              <Form.Control
+                type="time"
+                value={startTime}
+                disabled={period === "all"}
+                onChange={(e) => setStartTime(e.target.value)}
+              />
+            </Col>
+            <Col sm={6} md={4} lg={2}>
+              <Form.Label className="fw-bold small mb-1">End time</Form.Label>
+              <Form.Control
+                type="time"
+                value={endTime}
+                disabled={period === "all"}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
+            </Col>
+            {(startTime || endTime) && period !== "all" && (
+              <Col xs={12}>
+                <div className="text-muted small mt-1">
+                  Times are IST and trim the ends of the selected period
+                  {period === "custom" && from !== to
+                    ? " — this is one continuous window, not the same hours on each day."
+                    : "."}{" "}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="p-0 align-baseline"
+                    onClick={() => {
+                      setStartTime("");
+                      setEndTime("");
+                    }}
+                  >
+                    Clear times
+                  </Button>
+                </div>
+              </Col>
+            )}
           </Row>
 
           <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-3">
@@ -534,6 +585,8 @@ const AppReportsPage = () => {
                       {new Date(report.period.startsAt).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })}
                       {" – "}
                       {new Date(new Date(report.period.endsAt).getTime() - 1).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })}
+                      {(report.period.startTime || report.period.endTime) &&
+                        ` ${report.period.startTime || "00:00"}–${report.period.endTime || "24:00"}`}
                       {" (IST)"}
                     </>
                   )}
