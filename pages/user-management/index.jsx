@@ -538,6 +538,10 @@ const ManageInvoice = () => {
                               ? ""
                               : user.appName && (user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7")
                               ? ""
+                              : user.appName && (user.appName.toLowerCase() === "lovust" || user.appName === "9")
+                              ? ""
+                              : user.appName && (user.appName.toLowerCase() === "toxitalk" || user.appName.toLowerCase() === "toxi talk" || user.appName === "10")
+                              ? ""
                               : "bg-primary"
                           }`}
                           // Every Bootstrap badge colour is already assigned to another app,
@@ -551,6 +555,10 @@ const ManageInvoice = () => {
                               ? { backgroundColor: "#059669", color: "#fff" }
                               : user.appName && (user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7")
                               ? { backgroundColor: "#4338ca", color: "#fff" }
+                              : user.appName && (user.appName.toLowerCase() === "lovust" || user.appName === "9")
+                              ? { backgroundColor: "#e11d48", color: "#fff" }
+                              : user.appName && (user.appName.toLowerCase() === "toxitalk" || user.appName.toLowerCase() === "toxi talk" || user.appName === "10")
+                              ? { backgroundColor: "#4d7c0f", color: "#fff" }
                               : undefined
                           }
                         >
@@ -571,6 +579,10 @@ const ManageInvoice = () => {
                               ? "Lovetoday"
                               : user.appName.toLowerCase() === "naughtytalk" || user.appName.toLowerCase() === "naughty talk" || user.appName === "7"
                               ? "NaughtyTalk"
+                              : user.appName.toLowerCase() === "lovust" || user.appName === "9"
+                              ? "Lovust"
+                              : user.appName.toLowerCase() === "toxitalk" || user.appName.toLowerCase() === "toxi talk" || user.appName === "10"
+                              ? "Toxitalk"
                               : user.appName === "0"
                               ? "PairEver"
                               : user.appName

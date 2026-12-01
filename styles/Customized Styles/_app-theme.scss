@@ -113,3 +113,25 @@ html[data-app="8"] {
   --app-accent-ink: #ffffff;
 }
 
+// Lovust
+html[data-app="9"] {
+  --app-accent-start: #fb7185;
+  --app-accent-end: #e11d48;
+  --app-accent-start-hover: #fb7b8e;
+  --app-accent-end-hover: #cf1b42;
+  --app-accent-soft: rgba(225, 29, 72, 0.75);
+  --app-accent-glow: rgba(225, 29, 72, 0.22);
+  --app-accent-ink: #ffffff;
+}
+
+// Toxitalk
+html[data-app="10"] {
+  --app-accent-start: #a3e635;
+  --app-accent-end: #4d7c0f;
+  --app-accent-start-hover: #a8e83f;
+  --app-accent-end-hover: #46710e;
+  --app-accent-soft: rgba(77, 124, 15, 0.75);
+  --app-accent-glow: rgba(77, 124, 15, 0.22);
+  --app-accent-ink: #ffffff;
+}
+

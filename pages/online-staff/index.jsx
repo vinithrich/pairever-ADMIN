@@ -38,6 +38,7 @@ const OnlineStaffPage = () => {
   // all | available | busy. The roster already carries isBusy, so this filters the
   // in-memory list — no refetch, and it stays correct as the socket pushes updates.
   const [availability, setAvailability] = useState("all");
+  const [languageFilter, setLanguageFilter] = useState("all");
   // memberID -> { staffEarned, pendingBalance }. Fetched separately because the
   // socket roster is broadcast to users too, so it must not carry staff earnings.
   const [earnings, setEarnings] = useState({});
@@ -181,6 +182,63 @@ const OnlineStaffPage = () => {
     loadEarnings();
   }, [loadEarnings, rawStaffList.length]);
 
+  // phone comes only from the admin API: the socket roster is shared with users.
+  const phoneFor = (user) => earnings[user?.memberID]?.phone || user?.phone || "";
+  const languageFor = (user) =>
+    (user?.Language || earnings[user?.memberID]?.language || user?.language || "").trim();
+
+  // One fixed colour per language, so a language reads the same on every row.
+  const LANGUAGE_COLORS = {
+    tamil: "#e8590c",
+    english: "#1c7ed6",
+    malayalam: "#2f9e44",
+    telugu: "#c2255c",
+    kannada: "#d4a106",
+    hindi: "#7048e8",
+    bengali: "#0c8599",
+    marathi: "#e03131",
+    gujarati: "#5c940d",
+    punjabi: "#ae3ec9",
+    odia: "#1098ad",
+    urdu: "#495057",
+  };
+  const FALLBACK_COLORS = ["#f76707", "#4263eb", "#37b24d", "#d6336c", "#1971c2", "#9c36b5"];
+  const languageColor = (lang) => {
+    const key = lang.toLowerCase();
+    if (LANGUAGE_COLORS[key]) return LANGUAGE_COLORS[key];
+    let h = 0;
+    for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return FALLBACK_COLORS[h % FALLBACK_COLORS.length];
+  };
+  const renderLanguage = (lang) => {
+    if (!lang) return "-";
+    const color = languageColor(lang);
+    return (
+      <span
+        className="badge rounded-pill fw-semibold"
+        style={{
+          background: `${color}26`,
+          color,
+          border: `1px solid ${color}`,
+          padding: "0.4em 0.85em",
+          fontSize: "0.8rem",
+          textTransform: "capitalize",
+        }}
+      >
+        {lang}
+      </span>
+    );
+  };
+
+  const languageOptions = useMemo(() => {
+    const counts = new Map();
+    (Array.isArray(rawStaffList) ? rawStaffList : []).forEach((u) => {
+      const lang = (u?.Language || u?.language || "").trim();
+      if (lang) counts.set(lang, (counts.get(lang) || 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [rawStaffList]);
+
   const earnedFor = (user) =>
     earnings[user?.memberID]?.staffEarned ?? user?.staffEarned ?? 0;
 
@@ -252,13 +310,18 @@ const OnlineStaffPage = () => {
 
       if (availability === "busy" && !user.isBusy) return false;
       if (availability === "available" && user.isBusy) return false;
+      if (
+        languageFilter !== "all" &&
+        languageFor(user).toLowerCase() !== languageFilter.toLowerCase()
+      )
+        return false;
 
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const name = (user.name || "").toLowerCase();
-        const phone = (user.phone || "").toLowerCase();
+        const phone = phoneFor(user).toLowerCase();
         const gender = (user.gender || "").toLowerCase();
-        const language = (user.language || "").toLowerCase();
+        const language = languageFor(user).toLowerCase();
         const memberID = (user.memberID || "").toLowerCase();
         return (
           name.includes(query) ||
@@ -270,7 +333,8 @@ const OnlineStaffPage = () => {
       }
       return true;
     });
-  }, [availability, rawStaffList, searchQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availability, languageFilter, rawStaffList, searchQuery, earnings]);
 
   // Sort the filtered staff roster based on the selected table headers.
   // WHY: Provides custom columns sorting capability.
@@ -281,7 +345,8 @@ const OnlineStaffPage = () => {
       serialNumber: (_, index) => index + 1,
       memberID: (user) => user.memberID || "",
       name: (user) => user.name || "",
-      phone: (user) => user.phone || "",
+      phone: (user) => phoneFor(user),
+      language: (user) => languageFor(user),
       dob: (user) => user.dob || "",
       staffEarned: (user) => earnedFor(user),
       onlineFor: (user) => onlineSecondsFor(user) ?? -1,
@@ -394,6 +459,24 @@ const OnlineStaffPage = () => {
               <option value="busy">On a call ({busyCount})</option>
             </Form.Select>
           </div>
+
+          <div>
+            <Form.Label className="text-white fw-bold">Language</Form.Label>
+            <Form.Select
+              value={languageFilter}
+              onChange={(e) => {
+                setLanguageFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+            >
+              <option value="all">All languages</option>
+              {languageOptions.map(([lang, count]) => (
+                <option key={lang} value={lang}>
+                  {lang} ({count})
+                </option>
+              ))}
+            </Form.Select>
+          </div>
         </Form>
 
         {/* This list is pushed over a socket, so say plainly whether it is live. */}
@@ -429,6 +512,7 @@ const OnlineStaffPage = () => {
                   <th><SortableHeader label="memberID" sortKey="memberID" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Name" sortKey="name" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Phone" sortKey="phone" sortConfig={sortConfig} onSort={handleSort} /></th>
+                  <th><SortableHeader label="Language" sortKey="language" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="DOB" sortKey="dob" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Online For" sortKey="onlineFor" sortConfig={sortConfig} onSort={handleSort} /></th>
                   <th><SortableHeader label="Today Online Duration" sortKey="onlineToday" sortConfig={sortConfig} onSort={handleSort} /></th>
@@ -459,7 +543,8 @@ const OnlineStaffPage = () => {
                           user.name || "-"
                         )}
                       </td>
-                      <td>{user.phone || "-"}</td>
+                      <td>{phoneFor(user) || "-"}</td>
+                      <td>{renderLanguage(languageFor(user))}</td>
                       <td>{user.dob || "-"}</td>
                       <td>
                         {formatOnlineFor(onlineSecondsFor(user))}
@@ -500,7 +585,7 @@ const OnlineStaffPage = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="9" className="text-center">
+                    <td colSpan="12" className="text-center">
                       No Online Staff Found
                     </td>
                   </tr>

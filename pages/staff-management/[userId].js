@@ -53,6 +53,11 @@ const StaffDetail = () => {
   const [newReason, setNewReason] = useState("");
   const [callHistory, setCallHistory] = useState([]);
   const [withdrawHistory, setWithdrawHistory] = useState([]);
+  const [durations, setDurations] = useState(null);
+  const [durationsLoading, setDurationsLoading] = useState(false);
+  const [durationRange, setDurationRange] = useState("today");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
   const [callSortConfig, setCallSortConfig] = useState({
     key: "createdAt",
     direction: "desc",
@@ -245,6 +250,47 @@ const StaffDetail = () => {
     }
     return "Not blocked";
   };
+
+  // Online time in the app and time spent speaking with users, for an IST date range.
+  const istDay = (offsetDays = 0) =>
+    new Date(Date.now() + 330 * 60 * 1000 - offsetDays * 86400000).toISOString().slice(0, 10);
+
+  const durationDates = useMemo(() => {
+    if (durationRange === "yesterday") return { from: istDay(1), to: istDay(1) };
+    if (durationRange === "custom") {
+      if (!customFrom || !customTo || customFrom > customTo) return null;
+      return { from: customFrom, to: customTo };
+    }
+    return { from: istDay(0), to: istDay(0) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [durationRange, customFrom, customTo]);
+
+  const loadDurations = useCallback(async () => {
+    if (!staff?._id || !durationDates) {
+      setDurations(null);
+      return;
+    }
+    setDurationsLoading(true);
+    try {
+      const resp = await apiHelper.getRequest(
+        `staff-durations/${staff._id}?from=${durationDates.from}&to=${durationDates.to}`
+      );
+      setDurations(resp?.status ? resp.data : null);
+    } catch {
+      setDurations(null);
+    } finally {
+      setDurationsLoading(false);
+    }
+  }, [staff?._id, durationDates]);
+
+  useEffect(() => {
+    loadDurations();
+    // Only a range that includes today is still changing; refresh that one each minute.
+    if (!durationDates || durationDates.to < istDay(0)) return undefined;
+    const timer = setInterval(loadDurations, 60000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadDurations]);
 
   const loadBlockReasons = useCallback(async () => {
     const resp = await apiHelper.getRequest("staff-block-reasons");
@@ -950,6 +996,69 @@ const StaffDetail = () => {
           </Card>
         </Col>
       </Row>
+
+      <Card className="mb-4 shadow-sm">
+        <Card.Header className="d-flex flex-wrap align-items-center gap-2">
+          <span className="me-auto">Online &amp; Speaking Duration</span>
+          <Form.Select
+            size="sm"
+            style={{ width: "auto" }}
+            value={durationRange}
+            onChange={(e) => setDurationRange(e.target.value)}
+          >
+            <option value="today">Today</option>
+            <option value="yesterday">Yesterday</option>
+            <option value="custom">Custom date</option>
+          </Form.Select>
+          {durationRange === "custom" && (
+            <>
+              <Form.Control
+                type="date"
+                size="sm"
+                style={{ width: "auto" }}
+                value={customFrom}
+                max={customTo || istDay(0)}
+                onChange={(e) => setCustomFrom(e.target.value)}
+              />
+              <span>to</span>
+              <Form.Control
+                type="date"
+                size="sm"
+                style={{ width: "auto" }}
+                value={customTo}
+                min={customFrom || undefined}
+                max={istDay(0)}
+                onChange={(e) => setCustomTo(e.target.value)}
+              />
+            </>
+          )}
+        </Card.Header>
+        <Card.Body>
+          {durationRange === "custom" && !durationDates ? (
+            <p className="text-muted mb-0">Select a From and To date.</p>
+          ) : (
+            <Row>
+              <Col md={6}>
+                <small className="text-muted d-block mb-1">
+                  Total Online Duration ({durationRange === "today" ? "Today" : durationRange === "yesterday" ? "Yesterday" : "Selected range"})
+                </small>
+                <h5 className="text-success mb-0">
+                  {durationsLoading && !durations ? "Loading..." : durations ? formatDuration(durations.onlineSeconds) : "-"}
+                </h5>
+              </Col>
+              <Col md={6}>
+                <small className="text-muted d-block mb-1">
+                  Speaking Duration ({durationRange === "today" ? "Today" : durationRange === "yesterday" ? "Yesterday" : "Selected range"})
+                </small>
+                <h5 className="text-primary mb-0">
+                  {durationsLoading && !durations ? "Loading..." : durations ? formatDuration(durations.speakingSeconds) : "-"}
+                </h5>
+                {durations && <small className="text-muted">{durations.calls} calls</small>}
+              </Col>
+            </Row>
+          )}
+        </Card.Body>
+      </Card>
 
       <Card className="mb-4 shadow-sm">
         <Card.Header>Areas of Interest</Card.Header>

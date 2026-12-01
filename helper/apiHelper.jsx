@@ -44,8 +44,8 @@ const endRequest = () => {
 
 export const authUrl = (() => {
   // return "http://192.168.1.77:5000/api/v1/admin/auth";
-  return "http://localhost:5000/api/v1/admin/auth";                                                                                  
-  // return "https://api.pair-ever.com/api/v1/admin/auth"
+  // return "http://localhost:5000/api/v1/admin/auth";                                                                                  
+  return "https://api.pair-ever.com/api/v1/admin/auth"
 
 
 
@@ -161,6 +161,8 @@ const makeRequest = async (
     else if (selectedApp === "lovetoday" || selectedApp === "love today") selectedApp = "6";
     else if (selectedApp === "naughtytalk" || selectedApp === "naughty talk") selectedApp = "7";
     else if (selectedApp === "flirtfling" || selectedApp === "flirt fling") selectedApp = "8";
+    else if (selectedApp === "lovust") selectedApp = "9";
+    else if (selectedApp === "toxitalk" || selectedApp === "toxi talk") selectedApp = "10";
     headers["X-App-Name"] = selectedApp;
   }
 

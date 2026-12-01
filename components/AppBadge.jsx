@@ -18,6 +18,8 @@ const APP_COLORS = {
   "6": "#059669", // Lovetoday
   "7": "#4338ca", // NaughtyTalk
   "8": "#c2185b", // Flirt Fling
+  "9": "#e11d48", // Lovust
+  "10": "#4d7c0f", // Toxitalk
 };
 
 const AppBadge = ({ appName, label, muted = "—" }) => {

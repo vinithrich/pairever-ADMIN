@@ -12,6 +12,8 @@ const APP_ALIASES = {
   "6": ["6", "lovetoday", "love today", "love-today"],
   "7": ["7", "naughtytalk", "naughty talk", "naughty-talk"],
   "8": ["8", "flirtfling", "flirt fling", "flirt-fling"],
+  "9": ["9", "lovust"],
+  "10": ["10", "toxitalk", "toxi talk", "toxi-talk"],
 };
 
 const APP_LABELS = {
@@ -24,6 +26,8 @@ const APP_LABELS = {
   "6": "Lovetoday",
   "7": "NaughtyTalk",
   "8": "Flirt Fling",
+  "9": "Lovust",
+  "10": "Toxitalk",
 };
 
 export const normalizeAppName = (value) => {

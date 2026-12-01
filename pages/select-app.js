@@ -29,7 +29,11 @@ const SelectAppPage = () => {
                     ? "Lovetoday"
                     : appName === "naughtytalk" || appName === "naughty talk" || appName === "7"
                       ? "NaughtyTalk"
-                      : "PairEver";
+                      : appName === "lovust" || appName === "9"
+                        ? "Lovust"
+                        : appName === "toxitalk" || appName === "toxi talk" || appName === "10"
+                          ? "Toxitalk"
+                          : "PairEver";
     Notiflix.Notify.success(`Accessing ${label} Panel`);
 
     // Redirect to the first permitted dashboard route
@@ -232,7 +236,7 @@ const SelectAppPage = () => {
               </Card>
             </Col>
 
-            {/* Doly */}
+            {/* Doly — hidden from app selection (not deleted). Uncomment to show again.
             <Col sm={6} md={4}>
               <Card
                 className="shadow border-0 rounded-4 select-app-card py-5 px-4 text-center cursor-pointer h-100"
@@ -289,6 +293,7 @@ const SelectAppPage = () => {
                 </Card.Body>
               </Card>
             </Col>
+            */}
 
             {/* Bestie */}
             <Col sm={6} md={4}>
@@ -500,6 +505,114 @@ const SelectAppPage = () => {
                   <p className="text-white-50 mb-0 small">
                     Manage profiles, call logs, analytics, and settings for the
                     NaughtyTalk application.
+                  </p>
+
+                </Card.Body>
+              </Card>
+            </Col>
+
+            {/* Lovust */}
+            <Col sm={6} md={4}>
+              <Card
+                className="shadow border-0 rounded-4 select-app-card py-5 px-4 text-center cursor-pointer h-100"
+                onClick={() => handleSelectApp("9")}
+                style={{
+                  cursor: "pointer",
+                  background: "rgba(255, 255, 255, 0.08)",
+                  backdropFilter: "blur(8px)",
+                  WebkitBackdropFilter: "blur(8px)",
+                  transition: "all 0.3s ease",
+                  border: "1px solid rgba(255, 255, 255, 0.15)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translateY(-8px)";
+                  e.currentTarget.style.boxShadow =
+                    "0 8px 30px rgba(244, 63, 94, 0.4)";
+                  e.currentTarget.style.background = "rgba(255, 255, 255, 0.12)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "none";
+                  e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)";
+                }}
+              >
+                <Card.Body className="d-flex flex-column align-items-center justify-content-center">
+
+                  {/* Lovust Icon */}
+                  <div
+                    className="rounded-circle d-flex align-items-center justify-content-center mb-4"
+                    style={{
+                      width: "80px",
+                      height: "80px",
+                      background: "linear-gradient(135deg, #fb7185 0%, #e11d48 100%)",
+                      boxShadow: "0 0 20px rgba(244, 63, 94, 0.5)",
+                      fontSize: "42px",
+                    }}
+                  >
+                    💘
+                  </div>
+
+                  <h3 className="text-white fw-bold mb-2">
+                    Lovust
+                  </h3>
+
+                  <p className="text-white-50 mb-0 small">
+                    Manage profiles, call logs, analytics, and settings for the
+                    Lovust application.
+                  </p>
+
+                </Card.Body>
+              </Card>
+            </Col>
+
+            {/* Toxitalk */}
+            <Col sm={6} md={4}>
+              <Card
+                className="shadow border-0 rounded-4 select-app-card py-5 px-4 text-center cursor-pointer h-100"
+                onClick={() => handleSelectApp("10")}
+                style={{
+                  cursor: "pointer",
+                  background: "rgba(255, 255, 255, 0.08)",
+                  backdropFilter: "blur(8px)",
+                  WebkitBackdropFilter: "blur(8px)",
+                  transition: "all 0.3s ease",
+                  border: "1px solid rgba(255, 255, 255, 0.15)",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.transform = "translateY(-8px)";
+                  e.currentTarget.style.boxShadow =
+                    "0 8px 30px rgba(132, 204, 22, 0.4)";
+                  e.currentTarget.style.background = "rgba(255, 255, 255, 0.12)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "none";
+                  e.currentTarget.style.background = "rgba(255, 255, 255, 0.08)";
+                }}
+              >
+                <Card.Body className="d-flex flex-column align-items-center justify-content-center">
+
+                  {/* Toxitalk Icon */}
+                  <div
+                    className="rounded-circle d-flex align-items-center justify-content-center mb-4"
+                    style={{
+                      width: "80px",
+                      height: "80px",
+                      background: "linear-gradient(135deg, #a3e635 0%, #4d7c0f 100%)",
+                      boxShadow: "0 0 20px rgba(132, 204, 22, 0.5)",
+                      fontSize: "42px",
+                    }}
+                  >
+                    🗣️
+                  </div>
+
+                  <h3 className="text-white fw-bold mb-2">
+                    Toxitalk
+                  </h3>
+
+                  <p className="text-white-50 mb-0 small">
+                    Manage profiles, call logs, analytics, and settings for the
+                    Toxitalk application.
                   </p>
 
                 </Card.Body>
